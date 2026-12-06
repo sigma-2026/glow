@@ -1,0 +1,82 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Gradle 缓存与本地环境配置（不应进仓库）
+/android/.gradle/
+/dist/
+/android/build/
+/.claude/
+android/local.properties
+
+# Android 正式签名：密钥库与口令文件只留在本机，绝不入库（见 BUILD.md「正式签名」）
+# 按文件名模式匹配，不限定目录和后缀：口令文件的备份副本、密钥库的各种格式/残留副本都要拦住。
+key.properties
+key.properties.*
+*key.properties*
+*.jks
+*.jks.*
+*keystore*
+
+# 测试截图（本地产物，体积大，不入库）
+/.screenshots/
+
+# gen-l10n 生成物（由 lib/l10n/app_*.arb 生成，见 l10n.yaml）
+# 不入库：ARB 是唯一事实来源，避免生成物与 ARB 不一致。
+# 构建/测试前必须先生成：tool/i18n/gen.sh，或 flutter pub get（会自动触发）。
+/lib/l10n/app_localizations*.dart
+
+# 一次性调试测试（临时探针，不入库）
+/test/tmp_*_test.dart
+
+# docs 里除了设计与测试文档，其余截图是本地产物，不入库
+/docs/screenshot-*.png
+/docs/**/evidence/
+
+# 开发期在本地跑过的 i18n 批量脚本（一次性工具，不属于产品代码）
+/tool/i18n/add_*_strings.py
+/tool/i18n/sweep.py
+/tool/i18n/__pycache__/
+__pycache__/

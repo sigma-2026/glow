@@ -1,0 +1,12 @@
+# Flutter 官方 gen-l10n 配置。
+#
+# 模板是英文（app_en.arb）：所有 key 先在英文里定义，
+# 其他语言的 ARB 只需要跟 key；缺翻译时 gen-l10n 会回退到模板并在
+# 命令行列出缺失项。
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+# 缺失翻译的输出文件，方便 CI/本地核对
+untranslated-messages-file: build/l10n_untranslated.json

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  预览 Activity 的主题。
+  刻意**不继承 LaunchTheme**：那套主题会先画启动闪屏（珊瑚色 logo），
+  截图时容易拍到闪屏而不是真正的渲染结果。
+  这里直接给一个纯白窗口背景，Activity 一创建就能看到内容。
+-->
+<resources>
+    <style name="WidgetPreviewTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFBF6</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

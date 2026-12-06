@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  R8 / shrinkResources 的保留清单。
+
+  **为什么需要这个文件**：植物图是 3 物种 × 5 阶段 = 15 个 VectorDrawable，
+  它们只通过 `getIdentifier("plant_<species>_<stage>")` **动态**引用
+  （见 WidgetRenderer.bindPlant）。资源压缩器看不到这种引用，
+  在 release 构建里会把 15 张图全部删掉 —— debug 包正常、release 包植物空白，
+  是最难发现的一类回归。
+
+  这里显式声明保留。新增物种/阶段时如果命名不符合 `plant_*`，要一起改。
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/plant_*" />

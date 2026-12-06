@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  4×1（250×40dp）：一行窄条。
+  只留「小植物 + 名字/天数 + 体重 + 计数」——
+  40dp 高放不下第二行，硬塞只会全部挤在一起。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_small"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
+    android:gravity="center_vertical">
+
+    <FrameLayout
+        android:id="@+id/plant_tile"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:background="@drawable/widget_plant_tile_bg_small">
+
+        <ImageView
+            android:id="@+id/plant_image"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="4dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="@null" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/plant_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/glow_ink"
+            android:textSize="10sp"
+            android:fontFamily="@font/dm_sans"
+            android:includeFontPadding="false" />
+
+        <TextView
+            android:id="@+id/plant_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/glow_ink_tertiary"
+            android:textSize="8sp"
+            android:fontFamily="@font/dm_sans"
+            android:includeFontPadding="false" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/weight_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="@color/glow_ink"
+        android:textSize="@dimen/widget_metric_size_small"
+        android:fontFamily="@font/inter_tight"
+        android:letterSpacing="-0.04"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/weight_unit"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
+        android:layout_marginBottom="2dp"
+        android:text="kg"
+        android:textColor="@color/glow_ink_tertiary"
+        android:textSize="8sp"
+        android:fontFamily="@font/dm_sans"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/progress_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_pill_bg"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:text="3/5"
+        android:textColor="@color/glow_coral"
+        android:textSize="9sp"
+        android:fontFamily="@font/inter_tight"
+        android:includeFontPadding="false" />
+</LinearLayout>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  3×2 的模块点。
+  3×2 右侧只有约 96dp，五个「色点+名字」放不下（实测只剩 Meals/Exercise）。
+  这里只放**色点**，靠颜色区分模块（与 App 的模块色系统一致），
+  靠实心/空心区分「记了没」：
+    实心 = 今天有记录 / 已达标    空心 = 还没记
+  颜色本身即模块身份，用户不需要读名字。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:layout_marginEnd="4dp">
+
+    <TextView
+        android:id="@+id/module_dot"
+        android:layout_width="7dp"
+        android:layout_height="7dp"
+        android:background="@drawable/widget_dot_done" />
+</LinearLayout>

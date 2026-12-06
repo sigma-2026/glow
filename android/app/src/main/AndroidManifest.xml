@@ -1,0 +1,146 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 相机：拍照记录（image_picker）-->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <!-- 相册：Android 13+ 的系统照片选择器需要；低版本由 image_picker 走
+         Photo Picker 兼容层，同样不申请存储权限。
+         照片只写入应用私有目录（app_flutter/images/），所以不需要
+         READ/WRITE_EXTERNAL_STORAGE —— Android 10+ 写权限本身也已废弃。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+    <!-- 系统健康平台（Health Connect）：只读取体重，不写回。
+         Health Connect 的权限是「按数据类型」授予的，所以必须逐个声明
+         READ_WEIGHT。写入（WRITE_WEIGHT）刻意不申请 —— 本 App 只做读取，
+         而且一旦写回，用户如果同时有智能体重秤，两边会互相覆盖产生重复样本。
+
+         这两个权限在 Android 14+ 由系统自带的 Health Connect 模块处理，
+         不依赖 Google Play；Android 9–13 需要用户装独立的 Health Connect App。 -->
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+
+    <!-- 刻意不声明以下权限：
+         - ACCESS_FINE/COARSE_LOCATION：水印/定位功能已随 WatermarkService 移除
+         - INTERNET：应用完全本地存储，没有任何网络请求
+         - READ/WRITE_EXTERNAL_STORAGE：照片与应用数据均在私有目录
+         - android.permission.health.WRITE_WEIGHT：只读同步，不写回健康平台
+         健康类应用多声明敏感权限会被商店审核要求说明，也会让用户怀疑
+         「数据是否真的留在本地」。 -->
+
+    <!-- 系统自动备份：显式关闭。
+         Glow 的产品承诺是「所有数据留在本机、不上传任何服务器」。
+         Android 默认会把 App 私有目录（数据库 database/glow_health.db 与
+         照片 app_flutter/images/）加密上传到用户自己的 Google 账号：
+           - 这和上面的承诺在字面上冲突；
+           - 而且单个 App 的云备份上限是 25 MB，照片一多（约 50–80 张）
+             就会整体超出上限 —— 备份于是静默失效，用户永远不会知道。
+         所以这里关掉它，把「换机 / 防丢」交给用户自己导出的 ZIP 备份：
+         设置页的「从旧手机导入」里有一句说明和直达按钮。
+         allowBackup=false 同时覆盖 Android 12+ 的 D2D 换机直传；
+         如果以后想允许直传、只关云端，可以改成 allowBackup=true 加
+         android:dataExtractionRules（见 docs/backup-policy.md）。 -->
+    <application
+        android:label="Glow"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme"
+                />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+
+            <!-- 用户在 Health Connect 的权限页点「隐私政策」时回到本 App。
+                 缺少这个 intent-filter，Android 14+ 在授予健康权限时
+                 会直接抛 SecurityException（AOSP 层强制检查），
+                 不是可选的装饰。 -->
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Android 14+ 用 activity-alias 承接同一个隐私政策入口 -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <!-- FileProvider for sharing files -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- 桌面小组件的开发预览入口：不出现在导航里，不导出，
+             只能由 adb 显式启动。它的作用是让「小组件到底长什么样」
+             能在真机上被截图验证，而不是只靠读布局文件。 -->
+        <activity
+            android:name=".WidgetPreviewActivity"
+            android:exported="false"
+            android:theme="@style/WidgetPreviewTheme" />
+
+        <!-- 桌面小组件。
+             exported=true 是系统（launcher / 系统进程）发 APPWIDGET_UPDATE
+             广播的硬性要求，Android 12+ 不会因此弹出「导出组件」警告 ——
+             这条 intent-filter 只对系统可见，不接收任意第三方广播。
+             updatePeriodMillis=0：刷新全部由 App 主动推（见 MainActivity
+             的 com.glow.app/widget 通道），不做定时轮询。 -->
+        <receiver
+            android:name=".widget.GlowWidgetProvider"
+            android:exported="true"
+            android:label="Glow">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/glow_widget_info" />
+        </receiver>
+    </application>
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Health Connect：Android 13 及以下需要判断独立 App 是否安装。
+             Android 14+ 是系统模块，这个 query 不命中也不影响。 -->
+        <package android:name="com.google.android.apps.healthdata" />
+        <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
+    </queries>
+</manifest>

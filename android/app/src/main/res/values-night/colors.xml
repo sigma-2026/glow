@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色色板 —— 对应 glow_tokens.dart 的 GlowResolvedColors.dark。
+  深色下不用纯黑、不用纯白：暖调中性灰，长时间看不刺眼。
+-->
+<resources>
+    <!-- 启动画面底色（深色）：与 App 深色 canvas #141414 一致 -->
+    <color name="launch_background">#141414</color>
+    <!-- adaptive icon 底色在深色下不变 -->
+    <color name="ic_launcher_background">#FF5A5F</color>
+
+    <color name="glow_coral">#FF8A8E</color>
+
+    <color name="glow_card">#1E1E1E</color>
+    <color name="glow_hairline">#343434</color>
+
+    <color name="glow_ink">#F2F2F2</color>
+    <color name="glow_ink_secondary">#A8A8A8</color>
+    <color name="glow_ink_tertiary">#7E7E7E</color>
+
+    <!-- 深色下模块色整体提亮，否则压在 #1E1E1E 上糊成一团 -->
+    <color name="glow_weight">#D8A874</color>
+    <color name="glow_weight_soft">#332F22</color>
+    <color name="glow_meal">#FF8A8E</color>
+    <color name="glow_meal_soft">#3A2422</color>
+    <color name="glow_exercise">#9FC2A8</color>
+    <color name="glow_exercise_soft">#2A352C</color>
+    <color name="glow_sleep">#C9A88F</color>
+    <color name="glow_sleep_soft">#332B25</color>
+    <color name="glow_water">#C9B782</color>
+    <color name="glow_water_soft">#332F22</color>
+
+    <color name="glow_success">#9FC2A8</color>
+    <color name="glow_sunken">#2A2A2A</color>
+    <color name="glow_coral_pill">#3A2422</color>
+    <color name="glow_plant_tile">#3A3026</color>
+</resources>

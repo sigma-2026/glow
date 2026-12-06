@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive icon（Android 8.0+）。minSdkVersion = 26，所以所有受支持设备
+  都会走这一份；mipmap-*/ic_launcher.png 只作为极旧启动器/预览工具的兜底。
+
+  历史：这里原来没有 anydpi-v26，adaptive-icon 被复制到每个密度目录，
+  且前景是白色 Σ、底色是紫粉渐变。2026-11-23 上架前统一为珊瑚 + 双叶香草。
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+    <monochrome android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>

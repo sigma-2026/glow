@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色模式下的启动画面：与 App 深色 canvas 同系的暖黑。
+
+  注意：`<item android:drawable>` 只接受 drawable 引用，
+  不能直接写颜色字面量（会报 "'#141414' is incompatible with
+  attribute drawable (attr) reference"）。所以这里用内联 shape。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="#141414" />
+    </shape>
+  </item>
+</layer-list>

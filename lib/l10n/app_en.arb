@@ -1,0 +1,1084 @@
+{
+  "@@locale": "en",
+  "appTagline": "Your personal health journal",
+  "commonCancel": "Cancel",
+  "commonSave": "Save",
+  "commonDelete": "Delete",
+  "commonClose": "Close",
+  "commonDone": "Done",
+  "commonBack": "Back",
+  "commonLoadFailed": "Failed to load",
+  "commonNotRecorded": "Not recorded",
+  "commonNoData": "No data yet",
+  "commonToday": "Today",
+  "commonYesterday": "Yesterday",
+  "commonDayBeforeYesterday": "Two days ago",
+  "commonTomorrow": "Tomorrow",
+  "commonDeleted": "Deleted",
+  "commonSaveFailed": "Couldn't save: {error}",
+  "@commonSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "commonDeleteFailed": "Couldn't delete: {error}",
+  "@commonDeleteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "commonUndoHint": "This can't be undone.",
+  "confirmDeleteTitle": "Delete entry",
+  "commonYes": "Yes",
+  "commonNo": "No",
+  "commonAchieved": "On track",
+  "commonNotAchieved": "Off track",
+  "commonUnitDays": "{count, plural, =1{{count} day} other{{count} days}}",
+  "@commonUnitDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonUnitTimes": "{count, plural, =1{{count} time} other{{count} times}}",
+  "@commonUnitTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonUnitMeals": "{count, plural, =1{{count} meal} other{{count} meals}}",
+  "@commonUnitMeals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonUnitItems": "{count, plural, =1{{count} item} other{{count} items}}",
+  "@commonUnitItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonPhotoPermissionDenied": "No camera or photo access. Please allow it in system settings.",
+  "commonPhotoNotObtained": "No photo received. Try again, or check camera permission in system settings.",
+  "moduleWeight": "Weight",
+  "moduleMeal": "Meals",
+  "moduleExercise": "Exercise",
+  "moduleSleep": "Sleep",
+  "moduleWater": "Water",
+  "mealTypeBreakfast": "Breakfast",
+  "mealTypeLunch": "Lunch",
+  "mealTypeDinner": "Dinner",
+  "mealTypeSnack": "Snack",
+  "mealTypeBeverage": "Beverage",
+  "healthTagGood": "Good",
+  "healthTagNeutral": "Okay",
+  "healthTagBad": "Poor",
+  "homeTooltipCharts": "Charts",
+  "homeTooltipOverview": "Overview",
+  "homeTooltipShare": "Share",
+  "homeTooltipSettings": "Settings",
+  "homeGreetingLateNight": "Late night",
+  "homeGreetingMorning": "Good morning",
+  "homeGreetingNoon": "Good afternoon",
+  "homeGreetingAfternoon": "Good afternoon",
+  "homeGreetingEvening": "Good evening",
+  "homeQuickRecordTitle": "Snap to log",
+  "homeQuickRecordSubtitle": "One photo, logged in 2 seconds",
+  "homeTodayRecords": "Today's log",
+  "homeRecordsWithPhoto": "{count, plural, =1{{count} item · with photo} other{{count} items · with photo}}",
+  "@homeRecordsWithPhoto": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeRecords": "{count, plural, =1{{count} item} other{{count} items}}",
+  "@homeRecords": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeStreak": "{count, plural, =1{{count} day logged} other{{count} days logged}}",
+  "@homeStreak": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeAllDone": "All done for today",
+  "homeRemaining": "{count, plural, =1{{count} item left today} other{{count} items left today}}",
+  "@homeRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeWeekAlmost": "Logged almost every day this week",
+  "homeWeekGood": "A solid week",
+  "homeWeekSome": "{count, plural, =1{Logged {count} day this week} other{Logged {count} days this week}}",
+  "@homeWeekSome": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeWeekStart": "Just getting started this week",
+  "homeSeeTrend": "See trend",
+  "homeNoRecordTrend": "No records in {count} days. Log something and your trend will show here.",
+  "@homeNoRecordTrend": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHealthGood": "Healthy",
+  "homeHealthNeedsWork": "Needs work",
+  "homeHealthSteady": "Steady",
+  "homeWeightChange": "Weight change",
+  "homeWeightFlat": "Unchanged",
+  "homeRecordedDays": "{count, plural, =1{{count} day logged} other{{count} days logged}}",
+  "@homeRecordedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weightTitle": "Weight",
+  "weightCurrent": "Current weight",
+  "weightRange7": "7D",
+  "weightRange30": "30D",
+  "weightRangeAll": "All",
+  "weightChartRecent": "Last {days} days",
+  "@weightChartRecent": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "weightChartAll": "All time",
+  "weightNoTrendHint": "Log one more to see your trend",
+  "weightAvgKg": "Avg kg",
+  "weightMaxKg": "High kg",
+  "weightMinKg": "Low kg",
+  "weightEmpty": "No weight entries yet",
+  "weightRecentRecords": "Recent entries",
+  "weightRecentCount": "{count, plural, =1{Latest {count}} other{Latest {count}}}",
+  "@weightRecentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weightLatest": "Latest",
+  "weightFromHealthConnect": "From Health Connect",
+  "weightRecordButton": "Log weight",
+  "weightDeleteTitle": "Delete this weight entry?",
+  "weightDeleteBody": "{date} · {weight} kg\nThis can't be undone.",
+  "@weightDeleteBody": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "weightTodayAt": "Today · {time}",
+  "@weightTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "weightDateAt": "{date} · {time}",
+  "@weightDateAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "weightCompareHint": "{range} {change} kg vs. first entry in range",
+  "weightRecentAt": "Last record: {date}",
+  "@weightRecentAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "weightRecentAtCompare": "Last record: {date} · vs. previous",
+  "@weightRecentAtCompare": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "weightGoalExpired": "Expired",
+  "weightGoalDaysLeft": "{count} days left",
+  "@weightGoalDaysLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weightGoalCurrent": "Current",
+  "weightGoalTargetLabel": "Goal",
+  "weightGoalStatus": "Status",
+  "weightGoalToLose": "To go",
+  "weightRecordMoreForTrend": "Log more weight to see the trend",
+  "@weightCompareHint": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      },
+      "change": {
+        "type": "String"
+      }
+    }
+  },
+  "weightEditTitle": "Edit weight",
+  "weightNewTitle": "Log weight",
+  "weightInputLabel": "Weight (kg)",
+  "weightSaveEdit": "Save changes",
+  "weightSaveNew": "Save entry",
+  "weightErrorEmpty": "Enter a weight",
+  "weightErrorInvalid": "Enter a valid weight",
+  "weightErrorRange": "That weight is out of a reasonable range",
+  "weightSaved": "Saved",
+  "recordTitleMeal": "Log a meal",
+  "recordTitleOther": "Log {module}",
+  "quickRecordTitle": "Quick log",
+  "sleepQuestionOnDate": "Did you fall asleep before {time} the night before {date}?",
+  "@sleepQuestionOnDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "waterQuestionOnDate": "Did you drink more than {target} on {date}?",
+  "@waterQuestionOnDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "@recordTitleOther": {
+    "placeholders": {
+      "module": {
+        "type": "String"
+      }
+    }
+  },
+  "recordMealDate": "{date} · {mealType}",
+  "@recordMealDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "mealType": {
+        "type": "String"
+      }
+    }
+  },
+  "recordSleepQuestion": "How did you sleep last night?",
+  "recordSleepGood": "Slept well",
+  "recordSleepGoodSub": "Asleep before {time}",
+  "recordSleepBad": "Slept poorly",
+  "recordSleepBadSub": "Late night or not enough sleep",
+  "recordWaterQuestion": "Did you drink enough water today?",
+  "recordWaterGood": "Yes, enough",
+  "recordWaterGoodSub": "More than {target} of water",
+  "recordWaterBad": "Not quite",
+  "recordWaterBadSub": "Remember to hydrate",
+  "recordTapOnce": "One tap is all it takes — no confirmation needed",
+  "recordCapture": "Take a photo",
+  "recordMealCaptureSub": "Shoot and it's logged — no extra save",
+  "recordGallery": "Library",
+  "recordTextMode": "Write it down",
+  "recordTextHintMeal": "What did you eat?",
+  "recordTextHintOther": "Add a quick note",
+  "recordSave": "Save",
+  "recordCarriedOverHint": "No entry for this day, so the latest weight is filled in. Adjust it freely.",
+  "recordExerciseCaptureSub": "One photo is enough to check in",
+  "recordPickFromGallery": "Pick from library",
+  "recordWeightSaved": "Weight logged",
+  "recordWeightInvalid": "Enter a valid weight",
+  "recordTapOnly": "Just tap — nothing else needed",
+  "recordNoteEmpty": "Write something before saving",
+  "recordDeleteMealPhoto": "Delete this meal photo?",
+  "recordDeleteExercisePhoto": "Delete this exercise photo?",
+  "recordDeleteBody": "{title} This can't be undone.",
+  "@recordDeleteBody": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recordMealSaved": "Meal logged",
+  "recordExerciseSaved": "Exercise logged",
+  "recordSleepSaved": "Sleep logged",
+  "recordWaterSaved": "Water logged",
+  "recordClose": "Close",
+  "recordToLabel": "Log to",
+  "recordWeightDecreaseSemantic": "Decrease 0.1 kg",
+  "recordWeightIncreaseSemantic": "Increase 0.1 kg",
+  "recordWeightDecreaseHold": "Decrease weight, hold to keep adjusting",
+  "recordWeightIncreaseHold": "Increase weight, hold to keep adjusting",
+  "recordCameraFailed": "Camera failed: {error}",
+  "@recordCameraFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "recordExistingWeight": "Logged {weight}",
+  "@recordExistingWeight": {
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "recordUsePrevious": "Use {weight}",
+  "@recordUsePrevious": {
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "recordUpdateWeight": "Update weight",
+  "recordSaveWeight": "Save weight",
+  "recordExerciseCount": "{count, plural, =1{{count} time} other{{count} times}}",
+  "@recordExerciseCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "recordNothingYet": "Nothing logged yet",
+  "recordThisMealNoPhoto": "No photo for this meal yet",
+  "mealTitle": "Meals",
+  "mealTodayRecords": "Today's log",
+  "mealEmpty": "No meals logged today",
+  "mealEmptyHint": "Tap the button below to add one",
+  "mealCapture": "Take a photo",
+  "mealMenuHealth": "Health",
+  "mealMenuChangeType": "Change meal type",
+  "mealChooseType": "Choose meal type",
+  "mealDeleteConfirm": "Delete this meal entry? This can't be undone.",
+  "mealSaved": "Entry saved",
+  "exerciseTitle": "Exercise",
+  "exerciseBanner": "Log your workouts and keep the healthy habit going!",
+  "exerciseTodayRecords": "Today's log",
+  "exerciseEmpty": "No exercise logged today",
+  "exerciseEmptyHint": "Tap the button below to add one",
+  "exercisePickGallery": "Pick from library",
+  "exerciseCapture": "Take a photo",
+  "exerciseCheckIn": "Workout check-in",
+  "exerciseDeleteConfirm": "Delete this exercise entry? This can't be undone.",
+  "exerciseSaved": "Entry saved",
+  "sleepCheckInTitle": "Sleep check-in",
+  "sleepQuestion": "Did you fall asleep before {time} last night?",
+  "@sleepQuestion": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sleepTip": "A regular sleep schedule helps your health. Try to be asleep before {time} every night.",
+  "@sleepTip": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "waterCheckInTitle": "Water check-in",
+  "waterQuestion": "Did you drink more than {target} today?",
+  "@waterQuestion": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "waterTip": "Staying hydrated matters. Try to drink at least {target} of water a day.",
+  "@waterTip": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "waterLiters": "{value} L",
+  "@waterLiters": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "waterLitersZh": "{value} 升",
+  "@waterLitersZh": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "settingsProfile": "Profile",
+  "settingsUsername": "Name",
+  "settingsSectionGoals": "Habit goals",
+  "settingsSleepGoal": "Sleep goal",
+  "settingsWaterGoal": "Water goal",
+  "settingsWaterGoalSubtitle": "Drink {value} of water a day",
+  "@settingsWaterGoalSubtitle": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoal": "Weight goal",
+  "settingsSectionData": "Data",
+  "settingsExport": "Export data",
+  "settingsExportRunning": "Exporting in the background. We'll let you know when it's done.",
+  "settingsExportSubtitle": "Back up everything as a ZIP or Excel file",
+  "settingsImport": "Import data",
+  "settingsImportRunning": "Importing in the background. We'll let you know when it's done.",
+  "settingsImportSubtitle": "Detects ZIP or Excel files automatically",
+  "settingsImportFromOldPhone": "Import from another phone",
+  "settingsImportFromOldPhoneSub": "Glow keeps every record on this phone only — nothing is ever uploaded to a server. Your system backup is turned off, so moving to a new phone or losing this one means the data goes with it.\n\nIf you already have records, make a ZIP backup now. A ZIP file carries the records, your settings and the garden; import it on the new phone with “Import data”.",
+  "settingsImportFromOldPhoneRestore": "Restore from a backup",
+  "settingsImportFromOldPhoneTileSub": "Nothing is uploaded to a server, so system backup is off — copy your data first",
+  "homeBackupNudgeTitle": "Keep a copy of your records",
+  "homeBackupNudgeBody": "Glow keeps everything on this phone only, so make a ZIP backup from time to time (Settings → Export data). It takes a moment and means a lost phone won't cost you your records.",
+  "commonGotIt": "Got it",
+  "settingsRecordStats": "Record stats",
+  "settingsRecordStatsSub": "See how much data you've stored",
+  "settingsStorageStats": "Storage stats",
+  "settingsStorageStatsSub": "See how much space the app uses",
+  "settingsClearData": "Clear all data",
+  "settingsClearDataSub": "Delete every record and photo. This can't be undone.",
+  "settingsHealthSync": "Sync weight from Health Connect",
+  "settingsHealthSyncSub": "Reads your weight from the system health app. Read-only, and it never overwrites what you entered yourself.",
+  "settingsHealthSyncOn": "On",
+  "settingsHealthSyncOff": "Off",
+  "settingsHealthSyncLastAt": "Last synced {time}",
+  "@settingsHealthSyncLastAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthSyncNever": "Not synced yet",
+  "settingsHealthSyncUnavailable": "Health Connect isn't available on this device",
+  "settingsHealthSyncNeedsUpdate": "Health Connect needs an update before it can be used",
+  "settingsHealthSyncDenied": "Permission not granted. You can allow it in Health Connect settings.",
+  "settingsHealthSyncDone": "{count, plural, one{Imported 1 weight record from Health Connect} other{Imported {count} weight records from Health Connect}}",
+  "@settingsHealthSyncDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHealthSyncNothingNew": "Already up to date",
+  "settingsHealthSyncDialogTitle": "Sync weight from Health Connect",
+  "settingsHealthSyncDialogBody": "Glow will read your weight records from Health Connect and add them to this app.\n\n• Data is read on this device only and never uploaded\n• Records you entered yourself are never overwritten\n• Only the last 30 days are read\n• If you also use a smart scale or another app, its readings come in automatically once they reach Health Connect\n\nContinue?",
+  "settingsHealthSyncDialogConfirm": "Continue",
+  "settingsHealthSyncReadOnlyNote": "Glow only reads. It never writes weight back to Health Connect.",
+  "settingsHealthSyncNow": "Sync now",
+  "settingsHealthSyncTurnOff": "Turn off",
+  "settingsHealthSyncTurnedOff": "Sync turned off. Records already imported are kept.",
+  "settingsHealthSyncTryAgain": "Could not sync right now. Please try again.",
+  "settingsSectionLook": "Appearance",
+  "settingsDarkMode": "Dark mode",
+  "settingsSectionAbout": "About",
+  "settingsVersion": "Version",
+  "settingsPrivacy": "Privacy",
+  "settingsPrivacyMotto": "Privacy comes first",
+  "settingsFollowSystem": "Follow system",
+  "settingsLightMode": "Light",
+  "settingsDarkModeOption": "Dark",
+  "settingsUsernameDialog": "Set your name",
+  "settingsUsernameHint": "Enter a name",
+  "settingsUsernameSaved": "Name saved",
+  "settingsThemeDialog": "Choose a theme",
+  "settingsSleepDialog": "Set sleep goal",
+  "settingsSleepDialogHint": "Pick the time you want to be asleep by",
+  "settingsSleepTarget": "Target: {time}",
+  "@settingsSleepTarget": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSleepSaved": "Sleep goal set to {time}",
+  "@settingsSleepSaved": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBeforeTime": "Asleep before {time}",
+  "settingsAfterMidnight": "after midnight",
+  "@settingsBeforeTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWaterDialog": "Set water goal",
+  "settingsWaterDialogHint": "Set how much water to drink each day (liters)",
+  "settingsWaterHint": "Enter an amount",
+  "settingsWaterSaved": "Water goal set to {value}",
+  "@settingsWaterSaved": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoalNotSet": "Not set — tap to add",
+  "settingsWeightGoalTarget": "Target {target} kg",
+  "@settingsWeightGoalTarget": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoalDeadline": "Target {target} kg · by {date}",
+  "@settingsWeightGoalDeadline": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoalDialogHint": "Set the weight you want to reach and when",
+  "settingsWeightGoalLabel": "Target weight",
+  "settingsWeightGoalExample": "e.g. 60.0",
+  "settingsWeightGoalDate": "Target date",
+  "settingsWeightGoalPickDate": "Pick a date (optional)",
+  "settingsWeightGoalCleared": "Weight goal cleared",
+  "settingsWeightGoalClear": "Clear",
+  "settingsWeightGoalInvalid": "Enter a valid target weight",
+  "settingsWeightGoalSaved": "Weight goal set to {value} kg",
+  "@settingsWeightGoalSaved": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsExportDialog": "Choose export format",
+  "settingsExportRunningFormat": "Exporting {format} in the background. We'll let you know when it's done.",
+  "@settingsExportRunningFormat": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsImportConfirmTitle": "Import data",
+  "settingsImportConfirmBody": "Imported data will be merged with what you already have:\n\n• New records are added to your existing ones\n• If records conflict on the same day, the imported data wins\n\nContinue?",
+  "settingsImportConfirm": "Import",
+  "settingsImportRunningBody": "Importing data in the background. We'll let you know when it's done.",
+  "settingsImportSuccess": "Import complete",
+  "settingsCountWeight": "Weight records",
+  "settingsCountSleep": "Sleep records",
+  "settingsCountWater": "Water records",
+  "settingsCountMeal": "Meal records",
+  "settingsCountExercise": "Exercise records",
+  "settingsCountImages": "Photos",
+  "settingsTotal": "Total",
+  "settingsTotalRecords": "{count, plural, =1{{count} record} other{{count} records}}",
+  "@settingsTotalRecords": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsStorageDatabase": "Database",
+  "settingsStorageImages": "Photos",
+  "settingsStorageTotal": "Total used",
+  "settingsImageCount": " ({count})",
+  "@settingsImageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsClearTitle": "Clear all data",
+  "settingsClearIntro": "This will permanently delete all of the following:",
+  "settingsClearItemWeight": "• All weight records",
+  "settingsClearItemSleep": "• All sleep records",
+  "settingsClearItemWater": "• All water records",
+  "settingsClearItemMeal": "• All meal records and photos",
+  "settingsClearItemExercise": "• All exercise records and photos",
+  "settingsClearWarning": "This can't be undone! Consider exporting a backup first.",
+  "settingsContinue": "Continue",
+  "settingsFinalConfirm": "Final confirmation",
+  "settingsTypeDeletePrompt": "Type “delete” to confirm clearing all data",
+  "settingsTypeDeleteHint": "Type: delete",
+  "settingsTypeDeleteWord": "delete",
+  "settingsConfirmDelete": "Confirm delete",
+  "settingsClearing": "Clearing data…",
+  "settingsCleared": "All data cleared",
+  "settingsClearFailed": "Couldn't clear data: {error}",
+  "@settingsClearFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPrivacyTitle": "Privacy",
+  "settingsPrivacyIntro": "Glow takes your privacy seriously:",
+  "settingsPrivacyPoint1": "1. All data stays on your device. Nothing is uploaded to any server.",
+  "settingsPrivacyPoint2": "2. Your photos live only in the app's private folder, never in your system gallery.",
+  "settingsPrivacyPoint3": "3. You can export a complete backup of all your data at any time.",
+  "settingsPrivacyPoint4": "4. Glow never uploads anything to a server. System backup is turned off so that copies of your data don't leave the phone through the cloud. If you lose or replace the phone, records are gone unless you exported a ZIP backup.",
+  "settingsPrivacyOutro": "You have full control over your data.",
+  "settingsGotIt": "Got it",
+  "settingsSectionLanguage": "Language",
+  "settingsLanguage": "App language",
+  "settingsLanguageSystem": "Follow system",
+  "settingsLanguageDialog": "Choose a language",
+  "overviewTitle": "Overview",
+  "overviewListView": "List view",
+  "overviewCalendarView": "Calendar view",
+  "calendarFormatMonth": "Month",
+  "calendarFormatTwoWeeks": "2 weeks",
+  "calendarFormatWeek": "Week",
+  "overviewStatistics": "Statistics",
+  "overviewEmptyTitle": "No records yet",
+  "overviewEmptyHint": "Log your first entry and your health journey will show up here",
+  "overviewGoRecord": "Start logging",
+  "overviewNoRecordDay": "Nothing logged this day",
+  "overviewStatsTitle": "Statistics",
+  "overviewOverall": "Overall",
+  "overviewAchievedOfTotal": "{achieved}/{total} days",
+  "@overviewAchievedOfTotal": {
+    "placeholders": {
+      "achieved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewRecordedDays": "Days logged",
+  "overviewWeightRecords": "Weight entries",
+  "overviewCheckInStats": "Check-ins",
+  "overviewEarlySleepCheckIn": "Early sleep",
+  "overviewWaterCheckIn": "Water",
+  "overviewExerciseCheckIn": "Exercise",
+  "overviewMealStats": "Meals",
+  "overviewSnackDetails": "Snack details",
+  "overviewSnackDays": "Days with snacks",
+  "overviewDailyAverage": "Daily average",
+  "overviewSnackRatio": "Snack share",
+  "overviewDayAchieved": "On track ✓",
+  "chartsTitle": "Charts",
+  "chartsTabWeight": "Weight trend",
+  "chartsTabGoals": "Goal progress",
+  "chartsLast30Intro": "Goal completion over the last 30 days",
+  "chartsAchievementRate": "{target} completion rate",
+  "@chartsAchievementRate": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "chartsSnackControl": "Snack control",
+  "chartsBeverageControl": "Beverage control",
+  "chartsBasedOnDays": "{count, plural, =1{Based on {count} day with records} other{Based on {count} days with records}}",
+  "@chartsBasedOnDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chartsNoRecords30": "No records in these 30 days yet",
+  "chartsOtherNoRecord": "{count, plural, =1{{count} other day not logged} other{{count} other days not logged}}",
+  "@chartsOtherNoRecord": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chartsLegendDays": "{label}: {count, plural, =1{{count} day} other{{count} days}}",
+  "@chartsLegendDays": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chartsNoMealRecords30": "No meal records in the last 30 days. Once you log meals, {label} intake will show here.",
+  "@chartsNoMealRecords30": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "chartsControlRateDays": "Control rate across {count} recorded days",
+  "@chartsControlRateDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chartsNotConsumed": "None",
+  "chartsConsumed": "Some",
+  "chartsGoalProgress": "Goal progress",
+  "chartsRange7": "7D",
+  "chartsRange30": "30D",
+  "chartsRange90": "90D",
+  "chartsRangeAll": "All",
+  "chartsNoWeightData": "No weight data yet",
+  "chartsRecordWeightHint": "Log your weight to see the trend",
+  "chartsNoDataInRange": "No data in the selected range",
+  "chartsStatistics": "Stats",
+  "chartsMin": "Low",
+  "chartsAvg": "Avg",
+  "chartsMax": "High",
+  "chartsPeriodChange": "Change over period",
+  "chartsWeightTrend": "Weight trend",
+  "chartsSleepEarly": "Early sleep",
+  "shareTitle": "Share check-in",
+  "shareAction": "Share",
+  "shareGenerating": "Generating…",
+  "sharePresetToday": "Today",
+  "sharePreset7": "Last 7 days",
+  "sharePreset30": "Last 30 days",
+  "sharePresetCustom": "Custom",
+  "shareEmpty": "No check-ins in this period",
+  "shareWebUnsupported": "Sharing isn't available on the web yet",
+  "shareText": "My health check-ins #Glow",
+  "shareFailed": "Couldn't share. Please try again.",
+  "shareCardToday": "Today's check-in",
+  "shareCardHealthRecord": "Health record",
+  "shareCardWeekly": "Weekly report",
+  "shareCardMonthly": "Monthly report",
+  "shareCardRecordedDays": "{range} · {count, plural, =1{{count} day logged} other{{count} days logged}}",
+  "@shareCardRecordedDays": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareCardAvgWeight": "Average weight",
+  "shareCardTextRecords": "{count, plural, =1{{count} more text entry} other{{count} more text entries}}",
+  "@shareCardTextRecords": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareCardTextOnly": "Text entry",
+  "shareCardSnackNote": "{count, plural, =1{{count} snack logged} other{{count} snacks logged}}",
+  "@shareCardSnackNote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareCardStatusAchieved": "On track",
+  "shareCardStatusNotAchieved": "Off track",
+  "shareCardStatusNotRecorded": "Not recorded",
+  "exportZipLabel": "ZIP archive",
+  "exportZipDescription": "Everything, including photos — a complete backup",
+  "exportExcelLabel": "Excel spreadsheet",
+  "exportExcelDescription": "Records only, easy to review on a computer",
+  "exportTaskZip": "Export ZIP backup",
+  "exportTaskZipDesc": "Packing data and photos…",
+  "exportTaskExcel": "Export Excel spreadsheet",
+  "exportTaskExcelDesc": "Building the spreadsheet…",
+  "exportTaskImportZip": "Import ZIP backup",
+  "exportTaskImportExcel": "Import Excel spreadsheet",
+  "exportTaskImportDesc": "Parsing and importing data…",
+  "exportBackupSubject": "Glow health data backup",
+  "exportSpreadsheetSubject": "Glow health data spreadsheet",
+  "exportShareText": "My health records",
+  "exportBackupFileName": "{username}_health-backup_{timestamp}.zip",
+  "@exportBackupFileName": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      },
+      "timestamp": {
+        "type": "String"
+      }
+    }
+  },
+  "exportSpreadsheetFileName": "{username}_health-records_{timestamp}.xlsx",
+  "@exportSpreadsheetFileName": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      },
+      "timestamp": {
+        "type": "String"
+      }
+    }
+  },
+  "exportInvalidZipNoData": "Invalid backup file: data.json is missing",
+  "exportInvalidZipNotOurs": "This backup wasn't created by Glow",
+  "exportInvalidZipBadData": "Invalid backup file: data format is wrong",
+  "exportImportedCount": "{count, plural, =1{Imported {count} record} other{Imported {count} records}}",
+  "@exportImportedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportImportFailed": "Import failed: {error}",
+  "@exportImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "exportImportedExcelCount": "{count, plural, =1{Imported {count} record from Excel} other{Imported {count} records from Excel}}",
+  "@exportImportedExcelCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportImportExcelFailed": "Excel import failed: {error}",
+  "@exportImportExcelFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "exportNoFileChosen": "No file selected",
+  "exportFileUnreadable": "Couldn't read the file",
+  "exportUnsupportedFormat": "Unsupported file format",
+  "exportBackupValid": "Backup file is valid",
+  "exportParseFailed": "Couldn't parse the file: {error}",
+  "@exportParseFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "exportParsedCount": "Parsed {count} records",
+  "@exportParsedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportParseExcelFailed": "Couldn't parse Excel: {error}",
+  "@exportParseExcelFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "exportCreateZipFailed": "Couldn't create the ZIP file",
+  "exportSheetName": "Health records",
+  "exportHeaderDate": "Date",
+  "exportHeaderWeight": "Weight (kg)",
+  "exportHeaderBreakfast": "Breakfast",
+  "exportHeaderLunch": "Lunch",
+  "exportHeaderDinner": "Dinner",
+  "exportHeaderSnack": "Snack",
+  "exportHeaderBeverage": "Beverage",
+  "exportHeaderExercise": "Exercise",
+  "exportHeaderWater": "Water",
+  "exportHeaderSleep": "Sleep",
+  "exportCellRecorded": "Log",
+  "exportCellWaterOk": "✓ Enough",
+  "exportCellWaterLow": "✗ Not enough",
+  "exportCellSleepEarly": "✓ Early",
+  "exportCellSleepLate": "✗ Late",
+  "taskView": "View",
+  "taskFailed": "{title} failed",
+  "@taskFailed": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskRunningCount": "{count, plural, =1{{count} task running} other{{count} tasks running}}",
+  "@taskRunningCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskCompleted": "Done",
+  "photoViewerTitle": "Photo",
+  "photoLoadFailed": "Couldn't load the photo",
+  "routeImageMissing": "Photo not found",
+  "routePageNotFound": "Page not found: {name}",
+  "@routePageNotFound": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "defaultUsername": "Healthy Friend",
+  "plantSectionLabel": "Windowsill herb garden",
+  "plantProgressDays": "Day {day} of {total}",
+  "@plantProgressDays": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "plantChooseTitle": "Choose a windowsill herb",
+  "plantChooseSubtitle": "It joins your herbarium when it matures — then pick the next one",
+  "plantPlantAction": "Plant {species}",
+  "plantChangeAction": "Change plant",
+  "plantChangeConfirm": "Changing plants restarts growth. The {days} days so far will be cleared.",
+  "plantChangeConfirmAction": "Start over",
+  "plantChangeCancel": "Keep growing",
+  "plantMature": "Fully grown",
+  "plantMatureHint": "Ready for your herbarium",
+  "plantDaysRemaining": "{count, plural, =1{{count} day to go} other{{count} days to go}}",
+  "plantRoundRecorded": "days logged",
+  "plantMostRecorded": "most logged",
+  "plantNextStage": "Next stage: day {day}",
+  "plantStagePreview": "Here's how it grows",
+  "plantHerbarium": "Herbarium",
+  "plantHerbariumSummary": "{count, plural, =1{{count} specimen · {days} days logged} other{{count} specimens · {days} days logged}}",
+  "plantHerbariumEmpty": "No specimens yet.",
+  "plantHerbariumEmptyHint": "Grow your first herb and it will live here.",
+  "plantSpecimenDays": "{count, plural, =1{{count} day} other{{count} days}}",
+  "plantShareAction": "Share plant card",
+  "plantShareTitle": "My {species} is fully grown",
+  "plantShareSubtitle": "Grown on the windowsill of Glow",
+  "plantSpeciesBasil": "Basil",
+  "plantSpeciesMint": "Mint",
+  "plantSpeciesRosemary": "Rosemary",
+  "plantCharacterBasil": "Fragrant · grows fast",
+  "plantCharacterMint": "Fresh · easy to keep",
+  "plantCharacterRosemary": "Slender · enduring",
+  "@plantHerbariumSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewHerbariumView": "Herbarium view",
+  "plantShareDaysUnit": "{count, plural, =1{{count} day} other{{count} days}}",
+  "@plantShareDaysUnit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@recordSleepGoodSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@recordWaterGoodSub": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "recordWeightAdjustFirst": "Adjust the weight first",
+  "chartsLoggingDays": "Logging days over the last 30 days",
+  "recordNoWeightYet": "No weight on record yet — tap an arrow to set your weight",
+  "settingsWaterGoalInvalid": "Enter a water goal greater than 0",
+  "exportBackupDamaged": "This backup file is damaged or isn't a Glow backup."
+}

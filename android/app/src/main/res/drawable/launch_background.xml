@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  安卓 12+ 的启动画面。
+  原来什么都不显示（透明/系统色），冷启动会在桌面和 Flutter 首帧之间
+  闪一下纯色甚至桌面。这里补上与 App canvas 一致的暖白底 + 珊瑚叶子，
+  让「点图标 → 首帧」是一条连续的暖色过渡。
+
+  注：values-v31 会覆盖 drawable 版本，见 values/styles.xml 的 LaunchTheme。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/launch_background" />
+</layer-list>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  小组件色板 —— 与 lib/core/theme/glow_tokens.dart 逐条对应。
+
+  为什么在这里复制一份而不是引用 Flutter 的 Dart 常量：
+  原生布局（RemoteViews / shape drawable）只能读 Android 资源，
+  读不到 Dart。两边的唯一约束是「数值必须一致」，
+  改 glow_tokens.dart 里的品牌色时，这里要同步改。
+
+  深浅色两套走 values / values-night 同名资源，
+  系统切深色时 RemoteViews 会用 -night 版重新 inflate，
+  不需要小组件自己判断 theme_mode（跟随系统是产品决定）。
+-->
+<resources>
+    <!-- 启动画面底色：与 App 的 GlowColors.canvas (#FFFBF6) 一致 -->
+    <color name="launch_background">#FFFBF6</color>
+    <!-- adaptive icon 底色（values-night 会用同一色，见 values-night） -->
+    <color name="ic_launcher_background">#FF5A5F</color>
+
+    <!-- 品牌 -->
+    <color name="glow_coral">#FF5A5F</color>
+
+    <!-- 画布与表面 -->
+    <color name="glow_card">#FFFFFF</color>
+    <color name="glow_hairline">#F2E6D4</color>
+
+    <!-- 文字 -->
+    <color name="glow_ink">#222222</color>
+    <color name="glow_ink_secondary">#717171</color>
+    <color name="glow_ink_tertiary">#9A9188</color>
+
+    <!-- 模块色 -->
+    <color name="glow_weight">#C98E5C</color>
+    <color name="glow_weight_soft">#FBF0E6</color>
+    <color name="glow_meal">#FF5A5F</color>
+    <color name="glow_meal_soft">#FFE9E8</color>
+    <color name="glow_exercise">#7BA688</color>
+    <color name="glow_exercise_soft">#EDF3EA</color>
+    <color name="glow_sleep">#8A6A55</color>
+    <color name="glow_sleep_soft">#F6EFE9</color>
+    <color name="glow_water">#B09F6E</color>
+    <color name="glow_water_soft">#F5F2E4</color>
+
+    <!-- 成功色（与 App 的 GlowColors.success 一致）-->
+    <color name="glow_success">#7BA688</color>
+
+    <!-- 空状态底（空花盆牌） -->
+    <color name="glow_sunken">#F7F2EE</color>
+
+    <!-- 计数胶囊底 -->
+    <color name="glow_coral_pill">#FFF1EE</color>
+
+    <!-- 植物牌底色：与 App 内 PlantTile 的 weightSoft 一致 -->
+    <color name="glow_plant_tile">#FBF0E6</color>
+</resources>

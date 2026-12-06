@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  小组件尺寸与圆角。
+
+  单元格换算（Android 官方口径）：dp = 70 × 格数 − 30。
+    2×2 → 110×110   3×2 → 180×110
+    4×2 → 250×110   4×4 → 250×250   4×1 → 250×40
+
+  圆角按卡片宽度分级：小卡用 20，大卡用 24。
+  launcher 在 Android 12+ 会再加自己的圆角裁切，这里略小一档，
+  避免“双重圆角”看起来像缺角。
+-->
+<resources>
+    <dimen name="widget_padding">16dp</dimen>
+    <dimen name="widget_padding_small">12dp</dimen>
+    <dimen name="widget_corner">22dp</dimen>
+    <dimen name="widget_corner_small">18dp</dimen>
+
+    <dimen name="widget_brand_size">10sp</dimen>
+    <dimen name="widget_label_size">12sp</dimen>
+    <dimen name="widget_label_size_small">11sp</dimen>
+    <dimen name="widget_metric_size">34sp</dimen>
+    <dimen name="widget_metric_size_large">40sp</dimen>
+    <dimen name="widget_metric_size_small">28sp</dimen>
+    <dimen name="widget_unit_size">12sp</dimen>
+    <dimen name="widget_caption_size">10sp</dimen>
+
+    <dimen name="widget_plant_tile">92dp</dimen>
+    <dimen name="widget_plant_tile_small">68dp</dimen>
+    <dimen name="widget_plant_tile_large">132dp</dimen>
+    <dimen name="widget_plant_radius">26dp</dimen>
+    <dimen name="widget_plant_radius_small">20dp</dimen>
+    <dimen name="widget_plant_radius_large">38dp</dimen>
+
+    <dimen name="widget_bar_height">5dp</dimen>
+    <dimen name="widget_dot">8dp</dimen>
+    <dimen name="widget_dot_small">6dp</dimen>
+</resources>

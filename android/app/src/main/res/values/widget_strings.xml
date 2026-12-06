@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  植物物种名（小组件用）。对应 lib/l10n/app_<lang>.arb 的
+  plantSpeciesBasil / plantSpeciesMint / plantSpeciesRosemary。
+  只覆盖差异较大的几种语种，其余回落英文 —— 物种名不影响功能理解。
+-->
+<resources>
+    <string name="plant_basil">Basil</string>
+    <string name="plant_mint">Mint</string>
+    <string name="plant_rosemary">Rosemary</string>
+</resources>

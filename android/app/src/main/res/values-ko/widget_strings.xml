@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plant_basil">바질</string>
+    <string name="plant_mint">민트</string>
+    <string name="plant_rosemary">로즈메리</string>
+</resources>

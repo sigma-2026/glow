@@ -1,0 +1,131 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+import java.text.SimpleDateFormat
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader('UTF-8') { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
+if (flutterVersionCode == null) {
+    flutterVersionCode = '1'
+}
+
+def flutterVersionName = localProperties.getProperty('flutter.versionName')
+if (flutterVersionName == null) {
+    flutterVersionName = '1.0'
+}
+
+// 生成构建时间戳
+def buildTime = new SimpleDateFormat("yyyyMMdd_HHmm").format(new Date())
+
+// 正式签名：android/key.properties（不入库）指向本机的 upload-keystore.jks。
+// 文件缺失时不在这里报错——debug 构建不需要它；release 构建会在下方明确失败，
+// 绝不悄悄退回 debug 签名：一旦带错签名的包流出去，后续正式包无法覆盖安装。
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withReader('UTF-8') { reader ->
+        keystoreProperties.load(reader)
+    }
+}
+def hasReleaseKeystore = keystorePropertiesFile.exists() &&
+    keystoreProperties['storeFile'] &&
+    rootProject.file(keystoreProperties['storeFile']).exists()
+
+android {
+    namespace "com.glow.app"
+    compileSdk 37
+    ndkVersion flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+
+    sourceSets {
+        main.java.srcDirs += 'src/main/kotlin'
+    }
+
+    defaultConfig {
+        applicationId "com.glow.app"
+        minSdkVersion 26
+        targetSdkVersion 37
+        targetSdk flutter.targetSdkVersion
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
+        multiDexEnabled true
+    }
+
+    signingConfigs {
+        // 只在密钥库存在时声明：CI 里没有密钥库，
+        // 一个引用了不存在的文件的 SigningConfig 会让 release 构建失败。
+        if (hasReleaseKeystore) {
+            release {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // 没有正式密钥库就不构建 release，避免打出带 debug 签名的「正式包」。
+            //
+            // 唯一例外是 CI：GitHub Actions 里没有密钥库，只想验证 Dart/资源
+            // 能编过（见 .github/workflows/ci.yml）。CI 用环境变量
+            // GLOW_CI_SKIP_SIGNING=1 显式声明「这次只要一个未签名的产物」，
+            // 构建出来的 APK 不带任何发布用签名，不能分发。
+            if (!hasReleaseKeystore) {
+                if (System.getenv('GLOW_CI_SKIP_SIGNING') == '1') {
+                    logger.lifecycle(
+                        "GLOW_CI_SKIP_SIGNING=1：跳过正式签名，产物不可分发。"
+                    )
+                } else {
+                    throw new GradleException(
+                        "缺少正式签名：需要 android/key.properties 及其指向的密钥库文件。" +
+                        "本地调试请用 flutter run / flutter build apk --debug；" +
+                        "正式签名见 BUILD.md「正式签名」。"
+                    )
+                }
+            }
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    // 自定义 APK 文件名，包含版本号和构建时间
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            def abiName = output.getFilter(com.android.build.OutputFile.ABI)
+            if (abiName == null) abiName = "universal"
+            outputFileName = "glow_v${flutterVersionName}_${buildTime}_${abiName}.apk"
+        }
+    }
+}
+
+flutter {
+    source '../..'
+}
+
+dependencies {
+    implementation 'androidx.multidex:multidex:2.0.1'
+}

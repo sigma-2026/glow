@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  4×2（250×110dp）：桌面最常被选的尺寸。
+
+  宽度只有 250dp，减去 24dp 内边距只剩 226dp，三列必须**定宽**：
+    植物 72 + 体重(伸缩) + 分隔 1 + 模块 62 = 约 226
+  靠 wrap_content 自适应会让模块列被挤到只剩「Sle…」，
+  靠 match_parent 会让整块撑成一条实心色块。所以：
+  - 植物列、模块列定宽；
+  - 中间体重列用 weight 吃掉剩余；
+  - 模块名 9sp + ellipsize，状态只放极短的记号。
+
+  RemoteViews 只用白名单视图：占位用零尺寸 LinearLayout，
+  不能用 Space / 裸 View（一上真机就 InflateException）。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="horizontal"
+    android:padding="10dp"
+    android:gravity="center_vertical">
+
+    <!-- 左：植物 + 进度 + 天数（72dp） -->
+    <LinearLayout
+        android:layout_width="72dp"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_horizontal">
+
+        <FrameLayout
+            android:id="@+id/plant_tile"
+            android:layout_width="62dp"
+            android:layout_height="62dp"
+            android:background="@drawable/widget_plant_tile_bg">
+
+            <ImageView
+                android:id="@+id/plant_image"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_margin="2dp"
+                android:scaleType="centerInside"
+                android:contentDescription="@null" />
+        </FrameLayout>
+
+        <ProgressBar
+            android:id="@+id/plant_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="62dp"
+            android:layout_height="3dp"
+            android:layout_marginTop="4dp"
+            android:progressDrawable="@drawable/widget_progress_bar" />
+
+        <ProgressBar
+            android:id="@+id/plant_progress_done"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="62dp"
+            android:layout_height="3dp"
+            android:layout_marginTop="4dp"
+            android:progressDrawable="@drawable/widget_progress_bar_done"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/plant_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_horizontal"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/glow_ink_tertiary"
+            android:textSize="8sp"
+            android:fontFamily="@font/dm_sans"
+            android:includeFontPadding="false" />
+    </LinearLayout>
+
+    <!-- 中：品牌 / 体重 / kg（吃掉剩余宽度） -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <LinearLayout
+                android:layout_width="5dp"
+                android:layout_height="5dp"
+                android:background="@drawable/widget_plus_bg" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="GLOW"
+                android:textColor="@color/glow_coral"
+                android:textSize="8sp"
+                android:fontFamily="@font/dm_sans"
+                android:letterSpacing="0.16"
+                android:includeFontPadding="false" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/progress_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill_bg"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="0/5"
+                android:textColor="@color/glow_coral"
+                android:textSize="9sp"
+                android:fontFamily="@font/inter_tight"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/weight_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/glow_ink_tertiary"
+            android:textSize="9sp"
+            android:fontFamily="@font/dm_sans"
+            android:includeFontPadding="false" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="bottom">
+
+            <TextView
+                android:id="@+id/weight_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="@color/glow_ink"
+                android:textSize="24sp"
+                android:fontFamily="@font/inter_tight"
+                android:letterSpacing="-0.03"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/weight_unit"
+                android:layout_width="14dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginBottom="3dp"
+                android:maxLines="1"
+                android:text="kg"
+                android:textColor="@color/glow_ink_tertiary"
+                android:textSize="9sp"
+                android:fontFamily="@font/dm_sans"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- 分隔线 -->
+    <LinearLayout
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
+        android:orientation="vertical"
+        android:background="@color/glow_hairline" />
+
+    <!-- 右：五行模块（62dp，定宽保证名字不被挤没） -->
+    <LinearLayout
+        android:id="@+id/module_list"
+        android:layout_width="72dp"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center_vertical" />
+</LinearLayout>

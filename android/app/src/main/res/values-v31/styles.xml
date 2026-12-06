@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ 的启动画面（SplashScreen API）。
+
+  背景：targetSdk ≥ 31 且没有声明 windowSplashScreenBackground 时，
+  系统会用**应用图标 + 主题的 windowBackground** 合成启动画面；
+  而 Flutter 的 LaunchTheme 只设了 windowBackground，于是：
+   - 浅色系统下闪一下暖白底 + 珊瑚图标（可接受），
+   - 深色系统下会闪纯黑（与 App 的暖黑 #141414 不同）。
+  这里显式指定背景色和图标，让启动画面在两种模式下都对得上 App。
+-->
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+    </style>
+
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+    </style>
+</resources>

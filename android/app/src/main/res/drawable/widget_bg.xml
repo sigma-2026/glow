@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件卡片底：纯色 + 圆角，与 App 内的 Card 一致（elevation 0，不画投影） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/glow_card" />
+    <corners android:radius="@dimen/widget_corner" />
+</shape>

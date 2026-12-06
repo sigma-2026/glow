@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  2×2（110×110dp）：植物是主角，体重退成一行小字。
+
+  排版取舍：最小尺寸下只保留「一株正在长的植物 + 今日完成度」。
+  放不下五行模块，也不该放 —— 110dp 里塞五行会让每一行都读不清。
+
+  注意：RemoteViews 只支持白名单视图，占位用零尺寸 LinearLayout，
+  不能用 Space / 裸 View（一上真机就 InflateException）。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_small"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <!-- 顶部：品牌 + 完成计数 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="5dp"
+            android:layout_height="5dp"
+            android:background="@drawable/widget_plus_bg" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="GLOW"
+            android:textColor="@color/glow_coral"
+            android:textSize="8sp"
+            android:fontFamily="@font/dm_sans"
+            android:letterSpacing="0.18"
+            android:includeFontPadding="false" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/progress_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill_bg"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="0/5"
+            android:textColor="@color/glow_coral"
+            android:textSize="9sp"
+            android:fontFamily="@font/inter_tight"
+            android:includeFontPadding="false" />
+    </LinearLayout>
+
+    <!-- 植物：视觉主体 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="4dp">
+
+        <FrameLayout
+            android:id="@+id/plant_tile"
+            android:layout_width="66dp"
+            android:layout_height="66dp"
+            android:layout_gravity="center"
+            android:background="@drawable/widget_plant_tile_bg_small">
+
+            <ImageView
+                android:id="@+id/plant_image"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_margin="3dp"
+                android:scaleType="centerInside"
+                android:contentDescription="@null" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <!-- 植物天数 + 进度条 -->
+    <TextView
+        android:id="@+id/plant_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/glow_ink"
+        android:textSize="9sp"
+        android:fontFamily="@font/dm_sans"
+        android:includeFontPadding="false" />
+
+    <ProgressBar
+        android:id="@+id/plant_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="4dp"
+        android:progressDrawable="@drawable/widget_progress_bar" />
+
+    <ProgressBar
+        android:id="@+id/plant_progress_done"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="4dp"
+        android:progressDrawable="@drawable/widget_progress_bar_done"
+        android:visibility="gone" />
+
+    <!-- 体重：一行小字，让位给植物 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/weight_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/glow_ink"
+            android:textSize="11sp"
+            android:fontFamily="@font/inter_tight"
+            android:includeFontPadding="false" />
+
+        <TextView
+            android:id="@+id/weight_unit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:text="kg"
+            android:textColor="@color/glow_ink_tertiary"
+            android:textSize="8sp"
+            android:fontFamily="@font/dm_sans"
+            android:includeFontPadding="false" />
+
+        <TextView
+            android:id="@+id/weight_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/glow_ink_tertiary"
+            android:textSize="8sp"
+            android:fontFamily="@font/dm_sans"
+            android:includeFontPadding="false" />
+    </LinearLayout>
+</LinearLayout>

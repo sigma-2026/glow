@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  小组件的尺寸契约。
+
+  尺寸按 Android 官方单元格换算：dp = 70 × 格数 − 30。
+    minWidth  110dp  → 2 列
+    minHeight 110dp  → 2 行
+  用户能拉到 5×4：maxResize 给到 4 列 × 4 行，
+  resizeMode="horizontal|vertical" 两个方向都可调。
+
+  updatePeriodMillis = 0：不做定时刷新，数据变化全部由 App 主动推。
+  30 分钟的闹钟只会让「今天记了几项」停在旧值，还会额外耗电。
+
+  previewLayout 用 4×2 —— 桌面最常选的尺寸，也最能说明
+  「植物 + 体重 + 五行」这张卡在干什么。Android 12 以下回落
+  previewImage（同名的位图资源，没提供时系统显示应用图标）。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="320dp"
+    android:maxResizeHeight="320dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:initialLayout="@layout/glow_widget_4x2"
+    android:previewLayout="@layout/glow_widget_4x2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_description" />

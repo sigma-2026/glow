@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  备份规则：什么也不备份。
+
+  Manifest 里已经写了 android:allowBackup="false"，这个文件是同一决定的
+  显式落点，同时说明为什么连「只备份数据库」也不行：
+
+  - 照片（app_flutter/images/）是这个产品最主要的内容，只备份数据库
+    等于备份一半；而全量备份会撞上 25 MB 的云备份上限，超过后整体
+    静默失效。
+  - 产品承诺「数据不上传任何服务器」，把其中一部分交给系统云端
+    会让这句话需要打补丁。
+
+  换机与防丢由 App 内的 ZIP 备份负责（设置 → 导出数据）。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

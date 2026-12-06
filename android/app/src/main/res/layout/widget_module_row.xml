@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  一行模块：色点 + 名称 …… 状态。
+  与 App 首页「今天记录」那一行同构（色点代表模块、右侧是状态文字），
+  只是压得更紧 —— 小组件里视觉噪音要低。
+  4×4 的五行必须挤进约 90dp，所以行高按 2dp padding 控制。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="1dp"
+    android:paddingBottom="1dp">
+
+    <TextView
+        android:id="@+id/module_dot"
+        android:layout_width="7dp"
+        android:layout_height="7dp"
+        android:background="@drawable/widget_dot_done" />
+
+    <TextView
+        android:id="@+id/module_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="6dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textColor="@color/glow_ink"
+        android:textSize="11sp"
+        android:fontFamily="@font/dm_sans"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/module_state"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:gravity="end"
+        android:textColor="@color/glow_ink_tertiary"
+        android:textSize="10sp"
+        android:fontFamily="@font/dm_sans"
+        android:includeFontPadding="false" />
+</LinearLayout>

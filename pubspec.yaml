@@ -1,0 +1,93 @@
+name: glow_app
+description: "Glow - 个人健康记录应用"
+publish_to: 'none'
+version: 1.0.0+2
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  
+  # 状态管理
+  flutter_riverpod: ^2.4.9
+  riverpod_annotation: ^2.3.3
+  
+  # 数据持久化
+  sqflite: ^2.3.2
+  path_provider: ^2.1.2
+  path: ^1.8.3
+  
+  # 图片处理
+  image_picker: ^1.2.0
+  image: ^4.1.7
+  flutter_image_compress: ^2.1.0
+
+  # 数据导出/导入
+  archive: ^3.4.10
+  share_plus: ^12.0.0
+  file_picker: ^10.2.0
+  excel: ^4.0.6
+  syncfusion_flutter_xlsio: ^29.2.11
+  
+  # 图表
+  fl_chart: ^0.66.2
+  
+  # 日历
+  table_calendar: ^3.0.9
+  
+  # UI 增强
+  cupertino_icons: ^1.0.6
+  flutter_animate: ^4.5.0
+  photo_view: ^0.14.0
+  
+  # 工具
+  intl: ^0.20.2
+  uuid: ^4.3.3
+
+  # 系统健康平台（Android Health Connect）——仅用于**读取**体重。
+  #
+  # 为什么锁在 13.3.1 而不是最新的 14.0.0：
+  # health >=13.3.2 依赖 device_info_plus ^13 → win32 ^6，
+  # 而 share_plus 12 和 file_picker 10 都要 win32 ^5，pub get 直接解不开。
+  # 升 14 就必须同时升 file_picker 到 13（`.platform` getter 被移除，
+  # 是破坏性 API 变更），那是另一件独立的事，不在这次改动里做。
+  #
+  # 这个包自身的 AndroidManifest 是空的、也不依赖 play-services，
+  # 所以不会给 APK 引入 INTERNET 权限。
+  health: 13.3.1
+  flutter_svg: ^2.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+  riverpod_generator: ^2.3.9
+  build_runner: ^2.4.8
+
+flutter:
+  uses-material-design: true
+
+  # 打开 gen-l10n：构建时把 lib/l10n/app_*.arb 生成为
+  # lib/l10n/app_localizations*.dart（配置见 l10n.yaml）。
+  # 生成物随仓库提交，但每次 build 也会重新生成。
+  generate: true
+
+  # 设计稿指定字体：Inter Tight 做标题与数字，DM Sans 做正文。
+  # 两者都是可变字体，一个文件覆盖全部字重。
+  # 植物插画（3 物种 × 5 阶段），由 tool/plants/gen_plants.py 生成。
+  # 纯矢量、背景透明：窗台/光柱/影子在 Flutter 里合成，
+  # 所以深色模式不用出第二套图。
+  assets:
+    - assets/plants/
+
+  fonts:
+    - family: InterTight
+      fonts:
+        - asset: assets/fonts/InterTight.ttf
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/DMSans.ttf

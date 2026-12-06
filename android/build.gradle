@@ -1,0 +1,28 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = '../build'
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(':app')
+}
+
+// 所有 Android 插件模块统一编译到 API 36（flutter_plugin_android_lifecycle 要求）
+subprojects { project ->
+    if (project.name == 'app') return
+    project.plugins.withId('com.android.library') {
+        project.android {
+            compileSdkVersion 37
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
