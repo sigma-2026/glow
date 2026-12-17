@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show BuildContext, MaterialLocalizations, MediaQuery, TimeOfDay;
 import 'package:intl/intl.dart';
 
 import 'package:glow_app/core/l10n/app_locales.dart';
@@ -18,9 +19,26 @@ class AppDateUtils {
   /// 解析用的 formatter（永远是 yyyy-MM-dd，不随语言变化）
   static final DateFormat _dateFormatter = DateFormat('yyyy-MM-dd', 'en_US');
 
-  /// 当前语言的 DateFormat（每次都按当前 locale 取，DateFormat 有缓存）
-  static DateFormat _localized(String pattern) =>
-      DateFormat(pattern, AppLocales.current.localeName);
+  /// 当前语言的 DateFormat。
+  ///
+  /// - locale 走 [appLocaleToIntlLocale]：繁中的 `zh_Hant` 要映射成
+  ///   `zh_TW` 才会拿到台湾的星期用词（週一，而不是简体的周一）。
+  /// - 数字固定用西文数字：阿语下框架的日期符号会输出阿拉伯-印度数字
+  ///   「١٧ ديسمبر」，而界面其它数字（输入框、体重、图表刻度）都是西文
+  ///   数字，同一屏混用两套字形。统一成西文数字。
+  static DateFormat _localized(String pattern) {
+    final format = DateFormat(pattern, appLocaleToIntlLocale(AppLocales.current));
+    format.useNativeDigits = false;
+    return format;
+  }
+
+  /// 星期短名格式：阿语的 'E' 在 intl 里会给出完整星期名
+  /// （الاثنين，五到八个字母），首页七天周条里根本放不下；
+  /// 改用窄格式 'EEEEE'（ح ن ث ر خ ج س，CLDR 的阿语单字母缩写）。
+  static DateFormat get _weekdayShortFormat {
+    final narrow = AppLocales.current.localeName.startsWith('ar');
+    return _localized(narrow ? 'EEEEE' : 'E');
+  }
 
   /// 将 DateTime 转换为日期字符串 (yyyy-MM-dd)
   static String dateToString(DateTime date) {
@@ -36,9 +54,10 @@ class AppDateUtils {
   static String get today => dateToString(DateTime.now());
 
   /// 获取昨天的日期字符串
-  static String get yesterday => dateToString(
-        DateTime.now().subtract(const Duration(days: 1)),
-      );
+  static String get yesterday {
+    final now = DateTime.now();
+    return dateToString(DateTime(now.year, now.month, now.day - 1));
+  }
 
   /// 中等长度日期（如 11月18日 / Nov 18 / ١٨ نوفمبر）
   static String formatDisplayDate(DateTime date) {
@@ -48,9 +67,9 @@ class AppDateUtils {
 
     if (targetDate == today) {
       return AppLocales.current.commonToday;
-    } else if (targetDate == today.subtract(const Duration(days: 1))) {
+    } else if (targetDate == DateTime(today.year, today.month, today.day - 1)) {
       return AppLocales.current.commonYesterday;
-    } else if (targetDate == today.add(const Duration(days: 1))) {
+    } else if (targetDate == DateTime(today.year, today.month, today.day + 1)) {
       return AppLocales.current.commonTomorrow;
     }
 
@@ -62,15 +81,28 @@ class AppDateUtils {
     return _localized('yMMMd').format(date);
   }
 
-  /// 完整日期 + 星期（如 2026年11月18日 星期二 / Tuesday, November 18, 2026）
+  /// 完整日期 + 星期（如 2026年11月18日星期二 / Tuesday, November 18, 2026）
   static String formatFullDateWithWeekday(DateTime date) {
-    return _localized('yMMMdEEEE').format(date);
+    final format = DateFormat.yMMMMEEEEd(appLocaleToIntlLocale(AppLocales.current));
+    format.useNativeDigits = false;
+    return format.format(date);
   }
 
   /// 格式化时间 (HH:mm)。
   /// 24 小时制在国际范围内歧义最小，健康记录也不需要 AM/PM 语境。
+  /// UI 上请优先用 [formatClock]（跟随系统 12/24 小时偏好）。
   static String formatTime(DateTime dateTime) {
     return DateFormat('HH:mm', 'en_US').format(dateTime);
+  }
+
+  /// 界面显示用的钟点时间：跟随系统的 12/24 小时偏好与当前语言，
+  /// 如中文 24h 下「03:26」、英文 12h 下「3:26 AM」。
+  static String formatClock(BuildContext context, DateTime dateTime) {
+    final localizations = MaterialLocalizations.of(context);
+    return localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(dateTime),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
   }
 
   /// 格式化日期时间（写库/日志用，稳定格式）
@@ -112,22 +144,27 @@ class AppDateUtils {
     return _localized('EEEE').format(date);
   }
 
-  /// 星期短名（周一 / Mon / الاثنين）
+  /// 星期短名（周一 / Mon / الاثنين，阿语为单字母缩写）
   static String getWeekdayShortName(DateTime date) {
-    return _localized('E').format(date);
+    return _weekdayShortFormat.format(date);
   }
 
   /// 星期第 `weekday` 天（1=周一）的短名
   static String weekdayShortNameByNumber(int weekday) {
     // 2024-01-01 是周一，用它作为锚点
-    final anchor = DateTime(2024, 1, 1).add(Duration(days: weekday - 1));
-    return _localized('E').format(anchor);
+    final anchor = DateTime(2024, 1, weekday);
+    return _weekdayShortFormat.format(anchor);
   }
 
   /// 月份名称（跟随语言）
   static String getMonthName(int month) {
     final anchor = DateTime(2024, month, 1);
     return _localized('MMMM').format(anchor);
+  }
+
+  /// 月份 + 年（如 2026年12月 / December 2026，日历标题用；西文数字）
+  static String formatMonthYear(DateTime date) {
+    return _localized('yMMMM').format(date);
   }
 
   /// 月份 + 日，不带年份（表格行、坐标轴标签用）

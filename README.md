@@ -87,8 +87,14 @@ CI（`.github/workflows/ci.yml`）在每次 push / PR 上跑同样的检查，�
 APK：`./tool/build_release.sh` 按 ABI 分包、核对证书后输出到 `build/app/outputs/flutter-apk/`。
 GitHub Release 用 `./tool/publish_release.sh <tag>` 上传已构建好的包（见 BUILD.md）。
 
-## 关于本仓库
+## 开源协议
 
-代码以 **BSL 1.1**（Business Source License）发布：可阅读、可修改、可自用，但在变更日期前不得用于生产环境的商业服务、不得上架应用商店；变更日期 2030-12-01 之后自动转为 Apache 2.0。详见 [LICENSE](LICENSE)。
+本项目基于 **MIT 协议** 开源，详见 [LICENSE](LICENSE)。
+
+以下内容**属于声明，非附加条款**，不构成对 MIT 协议的修改或额外限制：
+
+- **署名**：复用、修改或二次分发本项目代码时，请保留原作者署名（`sigmaliu`）及版权与许可声明。
+- **来源标注**：引用、衍生或二次发布时，建议注明项目来源仓库地址：<https://github.com/sigma-2026/glow>。
+- **免责**：本项目按「现状（AS IS）」提供，不对适用性、准确性、健康记录结果或特定用途作任何明示或暗示的担保；使用、修改、构建或部署本项目所产生的任何风险与损失均由使用者自行承担。
 
 > 注意：`syncfusion_flutter_xlsio` 是 Syncfusion 的商业授权组件，使用者需自行确认授权。

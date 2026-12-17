@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
+import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/core/utils/number_format.dart';
+import 'package:glow_app/core/utils/weight_unit.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
 import 'package:glow_app/data/models/weight_record.dart';
+import 'package:glow_app/features/quick_record/presentation/glow_record_sheet.dart';
 import 'package:glow_app/features/weight/providers/weight_provider.dart';
 
 /// 体重趋势图
@@ -22,27 +27,35 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    
+    final gc = context.glowColors;
+
     final weightRecords = ref.watch(weightNotifierProvider);
+    final weightUnit = ref.watch(weightUnitProvider);
+    final goalAsync = ref.watch(weightGoalProvider);
+    final goalTarget = goalAsync.valueOrNull != null
+        ? weightUnit.fromKg(goalAsync.valueOrNull!.target)
+        : null;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 时间范围选择
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildRangeChip(context.l10n.chartsRange7, 7),
-                  _buildRangeChip(context.l10n.chartsRange30, 30),
-                  _buildRangeChip(context.l10n.chartsRange90, 90),
-                  _buildRangeChip(context.l10n.chartsRangeAll, 0),
-                ],
-              ),
+          // 时间范围选择（暖色分段胶囊）
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: gc.sunken,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: gc.hairline),
+            ),
+            child: Row(
+              children: [
+                _buildRangeChip(context.l10n.chartsRange7, 7),
+                _buildRangeChip(context.l10n.chartsRange30, 30),
+                _buildRangeChip(context.l10n.chartsRange90, 90),
+                _buildRangeChip(context.l10n.chartsRangeAll, 0),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -75,9 +88,19 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                             const SizedBox(height: 8),
                             Text(
                               context.l10n.chartsRecordWeightHint,
+                              textAlign: TextAlign.center,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant.withOpacity(0.7),
                               ),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () => showGlowRecordSheet(
+                                context,
+                                initialType: GlowRecordType.weight,
+                              ),
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: Text(context.l10n.weightEmptyCta),
                             ),
                           ],
                         ),
@@ -102,7 +125,12 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                     );
                   }
                   
-                  return _buildChart(context, filteredRecords);
+                  return _buildChart(
+                    context,
+                    filteredRecords,
+                    weightUnit,
+                    goalTarget,
+                  );
                 },
                 loading: () => const SizedBox(
                   height: 300,
@@ -123,8 +151,13 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
             data: (records) {
               final filteredRecords = _filterRecords(records);
               if (filteredRecords.isEmpty) return const SizedBox.shrink();
-              
-              return _buildStatistics(context, filteredRecords);
+
+              return _buildStatistics(
+                context,
+                filteredRecords,
+                weightUnit,
+                goalAsync.valueOrNull?.target,
+              );
             },
             loading: () => const SizedBox.shrink(),
             error: (_, __) => const SizedBox.shrink(),
@@ -135,14 +168,32 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
   }
 
   Widget _buildRangeChip(String label, int days) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: _selectedRange == days,
-      onSelected: (selected) {
-        if (selected) {
-          setState(() => _selectedRange = days);
-        }
-      },
+    final gc = context.glowColors;
+    final theme = Theme.of(context);
+    final selected = _selectedRange == days;
+    return Expanded(
+      child: GlowPressable(
+        onTap: () => setState(() => _selectedRange = days),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? gc.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? gc.ink : gc.inkSecondary,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -151,46 +202,72 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
       // 全部数据也需按日期升序排列，确保时间轴与变化值方向正确
       return [...records]..sort((a, b) => a.date.compareTo(b.date));
     }
-    
-    final cutoffDate = DateTime.now().subtract(Duration(days: _selectedRange));
-    return records.where((r) => r.dateTime.isAfter(cutoffDate)).toList()
+
+    final now = DateTime.now();
+    final cutoff =
+        DateTime(now.year, now.month, now.day - (_selectedRange - 1));
+    return records
+        .where((r) => !AppDateUtils.stringToDate(r.date).isBefore(cutoff))
+        .toList()
       ..sort((a, b) => a.date.compareTo(b.date)); // 按日期升序排列
   }
 
-  Widget _buildChart(BuildContext context, List<WeightRecord> records) {
+  Widget _buildChart(
+    BuildContext context,
+    List<WeightRecord> records,
+    WeightUnit unit,
+    double? goalTarget,
+  ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    
+
     // 准备图表数据
     final spots = <FlSpot>[];
     for (int i = 0; i < records.length; i++) {
-      spots.add(FlSpot(i.toDouble(), records[i].weight));
+      spots.add(FlSpot(i.toDouble(), unit.fromKg(records[i].weight)));
     }
-    
-    // 计算 Y 轴范围
-    //
-    // 关键：先按「好看的刻度」把上下界对齐到 interval 的整数倍，
-    // 再让 fl_chart 只画这 5 个等距刻度。
-    // 原来用 minWeight-2 / maxWeight+2 配 interval:2 会产生
-    // 69/70/72/73 这种非等差、且中间刻度缺失的轴，读数不可信。
-    final weights = records.map((r) => r.weight).toList();
+
+    // 计算 Y 轴范围（目标过远时不挤压真实波动）
+    final recordVals = [for (final r in records) unit.fromKg(r.weight)];
+    final dataMin = recordVals.reduce((a, b) => a < b ? a : b);
+    final dataMax = recordVals.reduce((a, b) => a > b ? a : b);
+    final minSpan = unit == WeightUnit.lb ? 1.8 : 0.8;
+    final actualDataSpan =
+        (dataMax - dataMin).abs() < minSpan ? minSpan : (dataMax - dataMin);
+    final includeGoalInScale = goalTarget != null &&
+        (goalTarget - dataMax) <= actualDataSpan * 3 &&
+        (dataMin - goalTarget) <= actualDataSpan * 3;
+    final weights = [
+      ...recordVals,
+      if (includeGoalInScale) goalTarget,
+    ];
     final rawMin = weights.reduce((a, b) => a < b ? a : b);
     final rawMax = weights.reduce((a, b) => a > b ? a : b);
 
-    // 刻度密度按实际波动决定。
-    //
-    // 旧实现无论数据多平稳都强行留 4kg 高度：
-    // 只有一条 62.0kg 的记录时，轴画成 61-65kg，数据点贴边，
-    // 4/5 的绘图区是空白，看起来像「体重在剧烈波动」。
-    // 现在先按真实波动取窗口（最小 ±1kg），再对齐到 0.5kg 步长。
     final dataSpan = rawMax - rawMin;
-    final span = dataSpan < 2 ? 2.0 : dataSpan * 1.4;
-    final rawStep = span / 4;
-    final step = (rawStep * 2).ceil() / 2;
-    final lowerAligned = (rawMin / step).floor() * step;
-    final minWeight =
-        (rawMin - lowerAligned).abs() < 0.001 ? lowerAligned - step : lowerAligned;
-    final maxWeight = minWeight + step * 4;
+    final bool singlePoint = records.length <= 1 && !includeGoalInScale;
+    final double step;
+    final double minWeight;
+    final double maxWeight;
+    if (singlePoint) {
+      step = 1.0;
+      minWeight = ((rawMin / step).floor() * step) - step * 2;
+      maxWeight = minWeight + step * 4;
+    } else {
+      final span = dataSpan < 2 ? 2.0 : dataSpan * 1.4;
+      final rawStep = span / 4;
+      step = (rawStep * 2).ceil() / 2;
+      final lowerAligned = (rawMin / step).floor() * step;
+      minWeight = (rawMin - lowerAligned).abs() < 0.001
+          ? lowerAligned - step
+          : lowerAligned;
+      var top = minWeight + step * 4;
+      while (top <= rawMax + 0.001) {
+        top += step;
+      }
+      maxWeight = top;
+    }
+    final yAxisWidth = unit == WeightUnit.lb ? 62.0 : 54.0;
 
     
     return Column(
@@ -242,15 +319,15 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                   sideTitles: SideTitles(
                     showTitles: true,
                     interval: step,
-                    reservedSize: 48,
+                    reservedSize: yAxisWidth,
                     getTitlesWidget: (value, meta) {
-                      // 只显示落在轴上的整数刻度，避免 73.5 这种半档标签
-                      // 'kg' 与数字之间留空格，与卡片里其它读数一致
                       return SideTitleWidget(
                         axisSide: meta.axisSide,
                         space: 6,
                         child: Text(
-                          ltrNumber('${AppNumberFormat.decimal1(value)} kg'),
+                          ltrNumber(
+                            '${AppNumberFormat.decimal1(value)} ${unit.localizedSymbol}',
+                          ),
                           maxLines: 1,
                           softWrap: false,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -263,10 +340,33 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                 ),
               ),
               borderData: FlBorderData(show: false),
-              minX: 0,
-              maxX: (records.length - 1).toDouble(),
+              minX: records.length == 1 ? -0.5 : 0,
+              maxX: records.length == 1 ? 0.5 : (records.length - 1).toDouble(),
               minY: minWeight,
               maxY: maxWeight,
+              extraLinesData: ExtraLinesData(
+                horizontalLines: [
+                  if (includeGoalInScale)
+                    HorizontalLine(
+                      y: goalTarget,
+                      color: context.glowColors.chartAchieved,
+                      strokeWidth: 1.5,
+                      dashArray: const [6, 4],
+                      label: HorizontalLineLabel(
+                        show: true,
+                        alignment: Alignment.topRight,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: context.glowColors.chartAchieved,
+                        ),
+                        labelResolver: (_) => unit.formatValue(
+                          unit.toKg(goalTarget),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               lineBarsData: [
                 LineChartBarData(
                   spots: spots,
@@ -312,8 +412,7 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                       final dateLabel = AppDateUtils.formatDisplayDate(
                           AppDateUtils.stringToDate(record.date));
                       return LineTooltipItem(
-                        ltrNumber(
-                            '$dateLabel\n${AppNumberFormat.decimal1(record.weight)} kg'),
+                        '$dateLabel\n${unit.format(record.weight)}',
                         TextStyle(
                           color: colorScheme.onInverseSurface,
                           fontWeight: FontWeight.w500,
@@ -326,49 +425,58 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
             ),
           ),
         ),
-        // X 轴日期：单独一行，用 spaceBetween 均匀铺开。
-        // 左边距 48 与左轴刻度宽度对齐，右边距 8 给最后一个标签留位置；
-        // 用 Flexible + FittedBox，任何语言/字号下都不会被裁掉。
-        Padding(
-          padding: const EdgeInsets.only(left: 48, right: 8, top: 8),
-          // 标签数量按可用宽度自适应，保证**一行放得下**。
-          //
-          // 360dp 宽扣掉左右边距后约 300dp；一个 'Nov 29' 约 46dp，
-          // 加 8dp 间距可放 5 个。6 个就必须换行，时间轴会出现
-          // 「Nov 29 单独挂在第二行」的断层。所以这里按宽度算上限，
-          // 超了就进一步抽稀（而不是换行或裁切）。
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final label in _axisLabels(context, records))
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Padding(
+            padding: EdgeInsets.only(left: yAxisWidth, right: 8, top: 8),
+            child: Row(
+              mainAxisAlignment: records.length == 1
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.spaceBetween,
+              children: [
+                for (final label in _axisLabels(context, records, yAxisWidth))
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
+        if (goalTarget != null && !includeGoalInScale) ...[
+          const SizedBox(height: 10),
+          Text(
+            context.l10n.weightGoalToGo(
+              unit.format(unit.toKg(goalTarget)),
+              unit.format((unit.toKg(goalTarget) - records.last.weight).abs()),
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ],
     );
   }
 
   /// 图上要显示的日期标签（与被跳过的刻度一一对应）。
-  ///
-  /// 与原来 fl_chart 的 `_getBottomInterval` 保持同一套间隔，
-  /// 但由我们自己布局，首尾不会溢出、也不会互相重叠。
-  List<String> _axisLabels(BuildContext context, List<WeightRecord> records) {
-    // 可用宽度扣掉左轴 48dp 与右内边距 8dp
-    final available = (MediaQuery.sizeOf(context).width - 16 * 2 - 48 - 8)
-        .clamp(120.0, double.infinity);
+  List<String> _axisLabels(
+    BuildContext context,
+    List<WeightRecord> records,
+    double yAxisWidth,
+  ) {
+    final available =
+        (MediaQuery.sizeOf(context).width - 16 * 2 - yAxisWidth - 8)
+            .clamp(120.0, double.infinity);
     // 单个标签的保守估计宽度（'Nov 29' / '11月29日' 一类取较宽者）
     const labelWidth = 52.0;
     const gap = 8.0;
@@ -401,19 +509,80 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
     return 30;
   }
 
-  Widget _buildStatistics(BuildContext context, List<WeightRecord> records) {
+  Widget _buildStatistics(
+    BuildContext context,
+    List<WeightRecord> records,
+    WeightUnit unit,
+    double? goalKg,
+  ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    
+    final gc = context.glowColors;
+
+    if (records.length < 2) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.monitor_weight_outlined,
+                  color: context.glowColors.coralText, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.l10n.chartsStatistics,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      unit.format(records.first.weight),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  context.l10n.chartsNeedTwoPoints,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final weights = records.map((r) => r.weight).toList();
     final minWeight = weights.reduce((a, b) => a < b ? a : b);
     final maxWeight = weights.reduce((a, b) => a > b ? a : b);
     final avgWeight = weights.reduce((a, b) => a + b) / weights.length;
-    
-    // 计算变化
-    double change = 0;
+
+    double? displayDelta;
     if (records.length >= 2) {
-      change = records.last.weight - records.first.weight;
+      final firstRounded = (unit.fromKg(records.first.weight) * 10).round();
+      final lastRounded = (unit.fromKg(records.last.weight) * 10).round();
+      displayDelta = (lastRounded - firstRounded) / 10.0;
+    }
+    final isGainGoal =
+        goalKg != null && records.isNotEmpty && goalKg > records.first.weight + 0.05;
+    final Color changeColor;
+    if (displayDelta == null || displayDelta == 0) {
+      changeColor = colorScheme.onSurfaceVariant;
+    } else if (isGainGoal ? displayDelta > 0 : displayDelta < 0) {
+      changeColor = gc.successText;
+    } else {
+      changeColor = gc.chartNotAchieved;
     }
     
     return Card(
@@ -435,8 +604,8 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                   child: _buildStatItem(
                     context,
                     context.l10n.chartsMin,
-                    ltrNumber('${AppNumberFormat.decimal1(minWeight)} kg'),
-                    Colors.green,
+                    unit.format(minWeight),
+                    context.glowColors.successText,
                     Icons.arrow_downward_rounded,
                   ),
                 ),
@@ -444,7 +613,7 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                   child: _buildStatItem(
                     context,
                     context.l10n.chartsAvg,
-                    ltrNumber('${AppNumberFormat.decimal1(avgWeight)} kg'),
+                    unit.format(avgWeight),
                     colorScheme.primary,
                     Icons.horizontal_rule_rounded,
                   ),
@@ -453,8 +622,8 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                   child: _buildStatItem(
                     context,
                     context.l10n.chartsMax,
-                    ltrNumber('${AppNumberFormat.decimal1(maxWeight)} kg'),
-                    Colors.red,
+                    unit.format(maxWeight),
+                    GlowColors.danger,
                     Icons.arrow_upward_rounded,
                   ),
                 ),
@@ -473,34 +642,29 @@ class _WeightTrendChartState extends ConsumerState<WeightTrendChart> {
                 Row(
                   children: [
                     Icon(
-                      change > 0
-                          ? Icons.trending_up_rounded
-                          : change < 0
-                              ? Icons.trending_down_rounded
-                              : Icons.trending_flat_rounded,
-                      color: change > 0
-                          ? Colors.red
-                          : change < 0
-                              ? Colors.green
-                              : colorScheme.onSurfaceVariant,
+                      displayDelta == null
+                          ? Icons.trending_flat_rounded
+                          : displayDelta > 0
+                              ? Icons.trending_up_rounded
+                              : displayDelta < 0
+                                  ? Icons.trending_down_rounded
+                                  : Icons.trending_flat_rounded,
+                      color: changeColor,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      // 符号必须与图标同源判断（都用 change 的正负）。
-                      // 旧写法 `change >= 0 ? '+' : ''` 配上 `change.abs()`，
-                      // 下降时会渲染成没有负号的 '+0.4'，和旁边的绿色
-                      // 下降箭头自相矛盾（docs/audit-2026-11-29 B-3）。
-                      ltrNumber(
-                        '${change > 0 ? '+' : change < 0 ? '−' : ''}'
-                        '${AppNumberFormat.decimal1(change.abs())} kg',
-                      ),
+                      displayDelta == null
+                          ? '—'
+                          : ltrNumber(
+                              '${AppNumberFormat.signed1(displayDelta)} ${unit.localizedSymbol}',
+                            ),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: change > 0
-                            ? Colors.red
-                            : change < 0
-                                ? Colors.green
-                                : colorScheme.onSurface,
+                        color: displayDelta == null
+                            ? colorScheme.onSurfaceVariant
+                            : displayDelta == 0
+                                ? colorScheme.onSurface
+                                : changeColor,
                       ),
                     ),
                   ],

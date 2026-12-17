@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="snap_meal"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_camera"
+        android:shortcutShortLabel="@string/shortcut_snap_meal_short"
+        android:shortcutLongLabel="@string/shortcut_snap_meal_long">
+        <intent
+            android:action="com.glow.app.ACTION_SNAP_MEAL"
+            android:targetPackage="com.glow.app"
+            android:targetClass="com.glow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_record"
+        android:shortcutShortLabel="@string/shortcut_quick_record_short"
+        android:shortcutLongLabel="@string/shortcut_quick_record_long">
+        <intent
+            android:action="com.glow.app.ACTION_QUICK_RECORD"
+            android:targetPackage="com.glow.app"
+            android:targetClass="com.glow.app.MainActivity" />
+    </shortcut>
+</shortcuts>

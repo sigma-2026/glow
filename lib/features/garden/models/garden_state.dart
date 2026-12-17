@@ -19,10 +19,14 @@ class PlantedPlant {
   /// 「永不枯萎、永不倒退」这条硬约束。所以存一个只增不减的刻度。
   final int highWater;
 
+  /// 长成当天（最后一条记录日 yyyy-MM-dd），供收入标本册时作为 end 日期。
+  final String? maturedEndDate;
+
   const PlantedPlant({
     required this.species,
     required this.roundStart,
     this.highWater = 0,
+    this.maturedEndDate,
   });
 
   /// 当前处于第几阶段（0..4）
@@ -42,11 +46,16 @@ class PlantedPlant {
     PlantSpecies? species,
     String? roundStart,
     int? highWater,
+    String? maturedEndDate,
+    bool clearMaturedEndDate = false,
   }) {
     return PlantedPlant(
       species: species ?? this.species,
       roundStart: roundStart ?? this.roundStart,
       highWater: highWater ?? this.highWater,
+      maturedEndDate: clearMaturedEndDate
+          ? null
+          : (maturedEndDate ?? this.maturedEndDate),
     );
   }
 
@@ -54,6 +63,7 @@ class PlantedPlant {
         'speciesId': species.id,
         'roundStart': roundStart,
         'highWater': highWater,
+        if (maturedEndDate != null) 'maturedEndDate': maturedEndDate,
       };
 
   static PlantedPlant fromJson(Map<String, dynamic> json) {
@@ -61,6 +71,7 @@ class PlantedPlant {
       species: PlantSpecies.fromId(json['speciesId'] as String?),
       roundStart: (json['roundStart'] as String?) ?? '',
       highWater: (json['highWater'] as num?)?.toInt() ?? 0,
+      maturedEndDate: json['maturedEndDate'] as String?,
     );
   }
 
@@ -69,10 +80,12 @@ class PlantedPlant {
       other is PlantedPlant &&
       other.species == species &&
       other.roundStart == roundStart &&
-      other.highWater == highWater;
+      other.highWater == highWater &&
+      other.maturedEndDate == maturedEndDate;
 
   @override
-  int get hashCode => Object.hash(species, roundStart, highWater);
+  int get hashCode =>
+      Object.hash(species, roundStart, highWater, maturedEndDate);
 }
 
 /// 标本册里的一枚。
@@ -139,7 +152,14 @@ class GardenState {
   /// 已长成的标本，按收进顺序（旧→新）
   final List<PlantSpecimen> specimens;
 
-  const GardenState({this.planted, this.specimens = const []});
+  /// 最近一次结算「刚刚长成」的物种（内存态，不持久化），供 UI 播一次庆祝。
+  final PlantSpecies? justMaturedSpecies;
+
+  const GardenState({
+    this.planted,
+    this.specimens = const [],
+    this.justMaturedSpecies,
+  });
 
   static const GardenState empty = GardenState();
 
@@ -149,10 +169,15 @@ class GardenState {
     PlantedPlant? planted,
     bool clearPlanted = false,
     List<PlantSpecimen>? specimens,
+    PlantSpecies? justMaturedSpecies,
+    bool clearJustMatured = false,
   }) {
     return GardenState(
       planted: clearPlanted ? null : (planted ?? this.planted),
       specimens: specimens ?? this.specimens,
+      justMaturedSpecies: clearJustMatured
+          ? null
+          : (justMaturedSpecies ?? this.justMaturedSpecies),
     );
   }
 
@@ -196,8 +221,10 @@ class GardenState {
   bool operator ==(Object other) =>
       other is GardenState &&
       other.planted == planted &&
-      listEquals(other.specimens, specimens);
+      listEquals(other.specimens, specimens) &&
+      other.justMaturedSpecies == justMaturedSpecies;
 
   @override
-  int get hashCode => Object.hash(planted, Object.hashAll(specimens));
+  int get hashCode =>
+      Object.hash(planted, Object.hashAll(specimens), justMaturedSpecies);
 }

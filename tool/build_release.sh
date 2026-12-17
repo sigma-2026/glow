@@ -63,7 +63,9 @@ if [ -z "$EXPECTED" ]; then
 else
   checked=0
   for f in "$OUT"/*.apk; do
-    ACTUAL="$("$APKSIGNER" verify --print-certs "$f" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ' :' | tr 'A-F' 'a-f')"
+    # build-tools 36 及更早输出 `Signer #1 certificate SHA-256 digest: ...`，
+    # 37 起改为 `V2 Signer: certificate SHA-256 digest: ...`；两种行都认。
+    ACTUAL="$("$APKSIGNER" verify --print-certs "$f" | grep -E 'SHA-256 digest:' | head -1 | sed -E 's/^.*SHA-256 digest: //' | tr -d ' :' | tr 'A-F' 'a-f')"
     if [ -z "$ACTUAL" ]; then
       echo "✗ 读不到 $(basename "$f") 的签名证书" >&2
       exit 1

@@ -1,0 +1,380 @@
+{
+  "group": "newbie",
+  "items": [
+    {
+      "id": "newbie-01",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P2",
+      "root_cause": "lib/features/home/presentation/widgets/today_records_summary.dart:618-720 _buildGardenRow 放在 Today's log 卡片最上方，空态副标题取 plantChooseSubtitle（app_en.arb:1011 / app_zh.arb:475，含 herbarium/matures 术语）；全 App 无 onboarding/欢迎页。",
+      "reason": "截图 01_home_en.png 与 reset 后 dump 一致（[06] 'Choose a windowsill herb. It joins your herbarium...' 在 Today's log 之前；无欢迎页）。但『加一屏欢迎页』与产品『打开即用、所有记录在底部半屏』定位冲突且为 L 级；降 P1→P2，术语墙属实但不阻塞记录。",
+      "action": "不做整屏欢迎页：(1) 改 app_en.arb:1011 plantChooseSubtitle 为短白话（如 'Log 30 days to grow your first herb'），app_zh.arb:475 改『每记录一天它长一点，30 天长成后收进收藏册』，同步 17 ARB；(2) today_records_summary.dart 无植物时把 _buildGardenRow 降到 Today's log 5 行之后；(3) 可选：首启一次性提示条（复用 showUndoSnackBar 样式）说明『拍张照就能记一餐』。",
+      "effort": "S",
+      "risk": "改 plantChooseSubtitle 需同步 17 ARB；调整首行顺序无逻辑影响。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-02",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "preferences_service.dart:79 默认 sleepTargetHour=0.0；habit_targets_provider.dart:21-45 formatSleepTargetTime/formatSleepTargetLabel 在 h∈0..2 时拼 ' (${settingsAfterMidnight})'（'after midnight'/'次日凌晨'），与 'Asleep before 00:00' 语义打架；被首页 Sleep 行 hint、设置、记录面板与 achievement_rate_chart.dart:67/100 图表标题复用。",
+      "reason": "截图 01/33/42/48 与源码一致。工作区 14:52 已加 settingsBeforeMidnight（'Asleep before midnight'/'午夜前入睡'）并在 formatSleepTargetTime/formatSleepTargetLabel/glow_record_sheet.dart:832 对 0:00 特判，核心矛盾已消；图表标题仍是『午夜前入睡达成率』偏生硬。与 busy-08 同源（busy.json 已标 busy-08 duplicate_of newbie-02），保留本条 canonical。P1→P2：纯文案。",
+      "action": "在现有 settingsBeforeMidnight 改动上：(1) achievement_rate_chart.dart:67 睡眠卡标题改用短标题（新 key chartsSleepAchievementRate zh『早睡达成率』/ en 'Early-sleep rate'），目标文案下移为副标题；(2) 确认 0:30–2:00 目标不再拼 after midnight（formatter 已不再拼），settingsAfterMidnight 其余语言同步。",
+      "effort": "S",
+      "risk": "改 ARB 需 gen-l10n 并同步 17 语言；4 处调用方（首页/设置/图表/面板）一起验证。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-03",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "home_page.dart:591-595 `+` 直接 showGlowRecordSheet(initialType: _firstUnrecordedType())（:623-666 按 GlowRecordType.values 顺序返回首个确定未记录类型，全记完/未就绪回落 meal）；唯一类型切换是 glow_record_sheet.dart:1682-1795 _buildTypeRow：引导字 recordToLabel='记录到/Log to'（app_zh.arb:153），图标 19px、文字 10sp。",
+      "reason": "设备 dump 与截图 10_plus_sheet.png/41_sheet_zh.png 确认：新用户先记一餐后点 `+` 落在 Log Weight，切类型靠底部 5 个 19px 图标+10sp 文字；'记录到/Log to' 像地名。『+ 先弹类型菜单』会多一层点击、冲突『2 秒记完』，不必采纳。P1→P2。",
+      "action": "保留 `+` 直达表单；改可读性：(1) app_zh.arb:153 recordToLabel 改『记什么』/ app_en.arb:360 改 'What to log'（或删该引导行）；(2) _buildTypeRow 图标 19→22、文字 10→11（保留 FittedBox）；(3) 未选中 tab 文字色提亮/加粗一档。",
+      "effort": "S",
+      "risk": "改 recordToLabel 仅该处；放大字号需验 2.0× fontscale（已有 FittedBox/isLargeText）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-04",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "Snapshot 根因：glow_record_sheet.dart _finishNonPhotoSave 在 stayOpenForNext && !_userPickedType 时自动 `_type = _nextUnrecordedTypeAfter(_type)` 且仅 4 秒 toast（无 Undo）；_checkInExercise（现 :1213）直接 addExerciseCheckIn 后 _finishNonPhotoSave，无确认无 Undo。",
+      "reason": "截图 13_weight_saved.png/14_workout_checkin.png 复现。与 busy-06 同源（busy.json 标 busy-06 duplicate_of newbie-04），保留本条。工作区 14:48 改动已落地：保存后留在当前项、顶部提示条给『撤销』+『再记一项：X』（recordLogNext）两按钮、_checkInExercise 传 onUndo: deleteExercise，停留 10 秒——原建议已实现。P1→P2。",
+      "action": "确认并回归测试 14:48 改动：glow_record_sheet.dart:1560 _finishNonPhotoSave 不再自动切类；:553 _buildToastBanner 两个 action 在 1.0×/2.0× 不溢出可点；_saveWeight/_saveSleep/_saveWater 均传 onUndo（restoreDate）；_checkInExercise :1213-1232 Undo 能删刚建记录。",
+      "effort": "S",
+      "risk": "跑 test/quick_capture_flow_test.dart（14:47 已随改动更新）；提示条 10 秒，_toast 新消息会重置定时器。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-05",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "today_records_summary.dart:869-925 _BinaryQuickToggle 两 chip label 固定为 commonYes/commonNo（『是/否』），semanticLabel '$groupLabel: 是/否'，无问句上下文（面板里有 recordSleepQuestion/recordWaterQuestion）；撤销依赖 showUndoSnackBar（quick_capture_helper.dart:231-259，恒 10s），行内无持久撤销；再点已选项=删除。",
+      "reason": "设备 dump：'Sleep: Yes/No @ (805,1148) 115x105'、'Water: Yes/No'；截图 08_sleep_yes.png vs 42_sheet_sleep_zh.png 确认问句仅在面板。源码确认 toast 有撤销（原报告『无撤销』不准，是 10 秒后消失的 SnackBar）。P1→P2。",
+      "action": "today_records_summary.dart _BinaryQuickToggle：Sleep 行改用 recordSleepGood/recordSleepBad（『睡得不错/睡得不好』，app_zh.arb 已有），Water 行用 recordWaterGood/recordWaterBad（『喝够了/还差一点』，已有），或至少 semanticLabel 用这些 key；不改 Snackbar 时长（busy-02 已统一 10s）。",
+      "effort": "S",
+      "risk": "『是/否』按钮宽 115px（38dp），换 4–5 字会挤占行标题，需按 isLargeText 折行；复用已有 key 无新翻译。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-06",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "(1) health_tag_utils.dart:78-87 getMealRecordTag：healthTag==null 时早/午/晚一律返回 neutral（label『保持/Okay』），meal_page.dart:276/311/356 用 effectiveTag 显示徽章；addRecord（meal_repository.dart:54-70）不传 healthTag。(2) 补记时间：addRecord createdAt:DateTime.now()，meal_page.dart:343 用 formatClock(createdAt) 展示，模型无用餐时间字段。",
+      "reason": "截图 20/21/22 与源码一致：补记昨天午餐显示 'Lunch | 11:54 AM | Okay'。时间取 now 与 busy-05 同源（busy.json 保留 busy-05 为时间口径 canonical），但『未评分自动显示 Okay 徽章』为 newbie-06 独有，故 confirmed 非 duplicate。P2 维持。",
+      "action": "(1) meal_page.dart _buildHealthTagBadge 调用处（:311/:356）：`meal.healthTag == null` 时不显示 neutral 徽章，改显新 ARB key mealUnrated（zh『未评分』/ en 'Not rated'），effectiveTag 仍供统计；(2) 时间部分按 busy-05：补记时 meal.date != createdAt 日期时显示 'Backfilled · {date}' 而非 HH:mm；给 MealRecord 加 mealTime 字段属 L 级本轮不做。",
+      "effort": "S",
+      "risk": "确认数据总览/分享卡是否也用 effectiveTag 渲染徽章；统计数值不变。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-07",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "glow_record_sheet.dart:1040-1175 _buildWeightEntry：无记录时 _weight=60.0、_weightLoaded=false 显示 '--'，提示 recordNoWeightYet（app_en.arb:1073 / app_zh.arb:506）只写 'tap an arrow'；直接输入藏在 _WeightValueEditor 中间数字（onTap→showWeightNumericInputDialog），仅 10px edit_outlined 图标提示；_WeightQuickDeltaChip（:2253-2280）padding 12/7、字号 12 → 设备实测 133x82px（约 35dp，低于 48dp）。",
+      "reason": "设备实测：Weight tab dump [05] Edit weight、[06] '-- | kg'、[08..11] ±0.5/±0.1 @ 133x82、[12] 'No weight on record yet — tap an arrow to set your weight'。点两次 +0.5 依次显示 60.5、61.0——原报告『点一次 +0.5 变 60.1』无法复现（截图 11 的 60.1 应是点 +0.1 或已调过），此细节不成立；其余属实。工作区新增 recordWeightTapToType 仅用于首页 _InlineWeightStepper。P2 维持。",
+      "action": "glow_record_sheet.dart：(1) app_en.arb:1073 recordNoWeightYet 改 'No weight yet — tap the number to type it, or use the arrows' / app_zh.arb:506 改『还没有体重记录 —— 点数字直接输入，或用两侧箭头调整』；(2) 数字下方加 recordWeightTapToType 小字（key 已存在），edit_outlined 10→14；(3) _WeightQuickDeltaChip padding vertical 7→12、fontSize 12→13 并保证 ≥48dp 触控；(4) 可选：无历史值时自动弹 showWeightNumericInputDialog（quick_capture_helper.dart:578）。",
+      "effort": "S",
+      "risk": "四 chip 变高约 10dp，需确认小屏 2.0× 仍放得下；recordNoWeightYet 需同步 17 ARB。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-08",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "(1) today_records_summary.dart:697/:632 硬拼 '${garden.grownDays}/$kPlantRoundTarget'（'1/30'），未用已有 ARB key plantProgressDays（app_en.arb:999 / app_zh.arb:473）；(2) garden_sheet.dart:909-940 _StageGrowRow 刻度直接 Text('${kPlantStageThresholds[stage]}')（0/3/10/19/30，无单位无阶段名，plant_species.dart:14）；(3) herbarium_view.dart:28-29 只判 `view.specimens.isEmpty` 就返回 _buildEmpty（:104-140 plantHerbariumEmpty『还没有标本』），未区分 GardenView.hasPlant（garden_provider.dart:174）——正在生长的罗勒不在 specimens 里，导致『种着罗勒』与『还没有标本』并存；(4)『标本册/Herbarium』术语。",
+      "reason": "截图 07_after_plant.png/24_basil_card_herbarium.png/26_herbarium_choose.png 与源码一致；docs/plant-garden-spec.md 明确 'Day N/30' 是刻意设计。与 designer-26（刻度无单位）同点、与 designer-03/busy-10（术语墙）部分重叠。P2 合理。",
+      "action": "(1) today_records_summary.dart:697（含 :632 语义 label）改用 context.l10n.plantProgressDays(garden.grownDays, kPlantRoundTarget)（key 已存在，17 语言已译）；(2) garden_sheet.dart:934 刻度用 plantSpecimenDays(threshold)（已有 '{count} 天'）；(3) herbarium_view.dart build 先判 view.hasPlant，有则显示『正在生长：{species} · 第 N/30 天』+『回窗台』按钮（showGardenSheet），无植物才走现空态——新增 2 个 ARB key 补 17 语言；(4)『标本册』更名涉及大量 ARB，单独立项或先改 zh/en。",
+      "effort": "S",
+      "risk": "新增 2 ARB key 需 17 语言补齐；确认 gardenViewProvider 刷新。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-09",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "home_page.dart:300-352 _buildAnimatedAppBar：SliverAppBar 无 title，actions 是 4 个仅 icon+tooltip 的 IconButton（insights_outlined/list_alt_outlined/share_outlined/settings_outlined）无文字；文案 overviewStatistics='统计分析'（app_zh.arb:343）、overviewStatsTitle='数据统计'（:348）、chartsTitle='数据图表'（:363）、overviewTitle='数据总览' 四个『数据X』并存。",
+      "reason": "截图 01_home_en.png、47_stats_zh.png 与设备 dump 确认：[00] Charts、[01] Overview、[02] Share、[03] Settings 均 126x126 纯图标。与 designer-01 同题，designer.json 已把 designer-01 标 duplicate_of newbie-09，本条 canonical。P2 维持。",
+      "action": "home_page.dart _buildAnimatedAppBar：(1) insights_outlined→Icons.show_chart_rounded、list_alt_outlined→Icons.calendar_month_outlined；(2) 首启一次性在 actions 下方/附近显示文字提示『图表/总览』（新增 ARB key，PreferencesService 存一次性 bool）；(3) app_zh.arb:343 overviewStatistics『统计分析』改『我的统计』（en 无需改）；(4) 不收进底部导航。",
+      "effort": "S",
+      "risk": "改图标若有 UI 测试按 icon 查找需同步（test/ 未见相关断言）；一次性提示勿每次启动重播。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-10",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "data_overview_page.dart:407-523 _buildSelectedDayDetail：整张 Card 含日期行、overviewLogThisDay 的 GlowPressable 胶囊（:462-495）与详情项；_buildDetailItem（:696-745）各自 onTap 跳模块页。设备 dump 里整卡被合成一个 1080×1177 无障碍节点 'Today | Thursday | Log this day'，clickable=false；缩略图 onTap 走 _viewPhoto（:1535/1609）只开图片查看器。",
+      "reason": "设备实测未能复现『点整卡跳 Meals』：tap 该整卡节点中心 (540,1549) 无反应、tapxy (540,1549) 亦无反应；只有点『+ Log this day』胶囊或各 detail 行才响应，点缩略图只进照片查看器——原现象描述不准确（可能上次命中缩略图或旧构建）。但真实问题存在：整卡语义节点 clickable=false 具误导、点卡片空白无反馈。原建议『卡片内各项做成分项可点』已是现状。降 P2→P3。",
+      "action": "不改分项详情（已可点）。二选一：(1) 推荐——Card 外层包 InkWell/GlowPressable，onTap 统一 showGlowRecordSheet(context, initialDate:_selectedDay)（与胶囊一致），胶囊保留独立语义按钮；或 (2) 拆开 Card 内空白/日期行的语义节点（ExcludeSemantics/MergeSemantics），不再合成 1080×1177 假按钮。",
+      "effort": "S",
+      "risk": "整卡可点后确认内层缩略图/详情行 onTap 仍优先（外层 InkWell 不抢子级 GestureDetector）；改语义树需回归 a11y dump。",
+      "verified_by": "device"
+    },
+    {
+      "id": "newbie-11",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "glow_thumb_bar.dart:8-15 注释写明产品原则『所有操作都应在单手拇指够得到的位置……二级页面的返回不能钉在 AppBar 左上角』，_GlowBackButton 56×56 圆钮（设备 dump 147x147 @ (115,2237)）；meal/exercise/charts/share/settings/overview 的 Scaffold.bottomNavigationBar 都用它。",
+      "reason": "截图 20/32/44 与设备 dump 确认返回在左下。与 designer-04 重复（designer.json 标 designer-04 duplicate_of newbie-11，本条 canonical）。这是刻意设计、非缺陷；『移到左上角』等于推翻全局原则并改 9+ 页面，需产品拍板。降 P2→P3。",
+      "action": "不改返回位置。可选小落地：(1) 二级页标题行左侧加 40×40 轻量返回 icon 与底栏并存；(2) 或首次进入二级页给底栏返回钮作一次性脉冲高亮（PreferencesService 一次性 bool）；(3) 若坚持单入口需先改 glow_thumb_bar.dart 注释并做产品决策。",
+      "effort": "S",
+      "risk": "加第二个返回会新增一处 commonBack 语义节点，需避免与底栏重复。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-12",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "glow_date_switcher.dart:7-117：中间日期是可点 GlowPressable，后已有 Icons.expand_more_rounded（size 14，:92-96）且整体包在带边框胶囊 Container（:47-53）；左右 _ArrowBtn（:54-66/:100-110）是 40×40 纯图标，semanticLabel 用 SDK previousPageTooltip/nextPageTooltip；左箭头 `enabled: true` 无下限（:63）可退到 2020 前，而 _pickDate firstDate: DateTime(2020)（:29）。",
+      "reason": "截图 20/22 显示『< Today ⌄ >』本就有下拉箭头和胶囊描边，报告『没有箭头/下划线』不成立；dump 里 Today 出现两次是 GlowPressable 语义+文字子节点重复（a11y-01 同根）。真实小问题：箭头 14px 偏小、左右箭头无可见文字、左箭头无下限。P2→P3。",
+      "action": "glow_date_switcher.dart：(1) _ArrowBtn prev 加下限 `enabled: selectedDate.isAfter(DateTime(2020, 1, 1))`，消除『第一天还能点进空白』；(2) chevron 14→16 且颜色 inkTertiary→inkSecondary；(3) 左右箭头保留 SDK tooltip 即可，不加可见文字；(4) Today 重复语义随 a11y-01 的 GlowPressable excludeSemantics 修复一并解决。",
+      "effort": "S",
+      "risk": "加下限需确认 meal_page/exercise_page 传入日期均 ≥2020；低风险。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-13",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "glow_record_sheet.dart _checkInExercise（:1213-1232）直接 addExerciseCheckIn(date) 无输入，_buildExerciseCapture（:1178-1211）只有拍照/相册/打卡；ExerciseRecord（exercise_record.dart:6-14）只有 imagePath/note，无类型/时长字段；首页 today_records_summary.dart:281-282 同一按钮 label=exerciseLogShort（『记运动/Log』）、semanticLabel=exerciseCheckIn（『运动打卡/Workout check-in』）。",
+      "reason": "截图 14_workout_checkin.png/28_overview_log_day.png 与源码一致：无图记录统一显示 'Workout check-in' + 时间。与 fitness-04 同源，fitness.json 标 fitness-04 duplicate_of newbie-13，本条 canonical。『时长』需数据层迁移+表单+统计口径（L 级）不宜本轮；『备注』模型已支持（note，addExerciseCheckIn(note:) 已有）。",
+      "action": "本轮 S 级：(1) 统一叫法——首页 _IconPill label 与 semanticLabel 都用 exerciseLogShort（见 newbie-14）；(2) 可选：_checkInExercise 前弹轻量备注输入条，留空即直接打卡，填了传 addExerciseCheckIn(note:)；下轮 L 级：ExerciseRecord 加 durationMinutes/activityType + DB 迁移。",
+      "effort": "S",
+      "risk": "统一语义名需查 UI 测试（test/ 未见相关断言）；可选备注弹窗保留『空提交=直接打卡』避免拖慢主路径。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-14",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "同一项目多套叫法：(a) 睡眠——首页 moduleSleep『睡眠/Sleep』（today_records_summary.dart:352 附近），数据总览 detail 与图表 legend 用 chartsSleepEarly『早睡/Early sleep』（data_overview_page.dart:579、achievement_rate_chart.dart:84），统计弹窗 overviewEarlySleepCheckIn『早睡打卡/Early sleep』（app_zh.arb:354）；(b) 运动——首页 pill label=exerciseLogShort『记运动/Log』（:281）vs semanticLabel=exerciseCheckIn『运动打卡/Workout check-in』（:282），概览 overviewExerciseCheckIn。",
+      "reason": "截图 27_overview_calendar.png/46_overview_zh.png 与源码逐处确认，同一项两处叫法不同属实。P2→P3：术语不统一影响理解但不影响功能；『早睡』在达成率语境其实贴切。",
+      "action": "选一组 canonical 后用已有 key 对齐，不新增翻译：(1) 数据总览 detail 行用 moduleSleep（_buildDetailItem 第 2 参）；统计弹窗 overviewEarlySleepCheckIn 可保留；(2) 首页 _IconPill 的 label 与 semanticLabel 都传 exerciseLogShort（『记运动/Log』），面板标题同理；(3) 若反向统一则改 moduleSleep 在总览的引用，不动 17 语言 ARB。",
+      "effort": "S",
+      "risk": "改语义 label 影响读屏/UI 自动化文本查找（工具脚本按 label 点），需同步 tool/e2e 脚本；只换 key 零翻译风险。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-15",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "achievement_rate_chart.dart:545-650 _buildNegativePieChart 只有 trackedDays==0 才显示 chartsNoMealRecords30，否则 controlRate=noDays/(hasDays+noDays)*100；meal_repository.dart:258-283 getLast30DaysStatsByType 中 hasDays=该餐别天数、noDays=有任意饮食记录天数−hasDays → 只记过午餐（tracked=1,hasDays=0）时零食/饮料控制率直接 100%。标题来自 chartsAchievementRate(sleepTargetText)（:67）/ waterTargetText（:100）；percent1 已在 14:52 工作区改 percent0。",
+      "reason": "截图 33_charts_goal.png/34b_charts_goal_bottom.png 与源码口径一致：从没记过零食/饮料也显示 100% /『基于 1 天有记录的数据』。原报告 'None: 2 days' 与当前代码输出（『未摄入/有摄入』+percent0）不符，属旧构建。与 fitness-13（duplicate_of newbie-15）及 designer-11（同页排版/文案）同源；保留本条为『无记录也 100%』canonical。P2 维持。",
+      "action": "achievement_rate_chart.dart _buildNegativePieChart：(1) hasDays==0（从未记过该餐别）时显示信息卡而非 100%（新 key chartsNoSnackRecords30 / chartsNoBeverageRecords30，zh『过去 30 天还没记过零食，记几天就能看到控制率』）；(2) 睡眠/饮水标题改短名（见 newbie-02）；(3) chartsBasedOnDays zh 改『已记录 {count} 天（未记的不计入）』；(4) 与 designer-11 一起修。",
+      "effort": "S",
+      "risk": "新增 2 ARB key 需 17 语言；同步 _buildProgressSummary（:667）的进度条口径；test/bidi_numbers_test.dart:124 断言 percent1，不要动 percent1。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-16",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "share_page.dart:36-37 默认 _hideWeight=false、_hideNotes=true；:288-296 两个 _PrivacyChip 的 label 是动词型 shareHideWeight『隐藏体重/Hide weight』、shareHideNotes『隐藏备注/Hide notes』；_PrivacyChip（:419-470）仅用 selected 的粉底/珊瑚边/加粗 vs 灰底/细边，图标是 monitor_weight_outlined 与 notes_rounded，无勾选/开关/眼睛图标或状态字。",
+      "reason": "截图 35_share.png/44_share_zh.png 实看：只有『隐藏备注』是粉底（默认已选中=会隐藏），『隐藏体重』是灰底（未选中），预览 68.5 kg 照常显示——原报告『两个 chip 默认都粉色』不准确。真实问题：动词型标签+仅靠粉/灰区分+无勾选标记，用户无法判断高亮=已隐藏还是按钮样式；默认 hideNotes=true 但卡片无备注时预览看不出变化。P2→P3。",
+      "action": "share_page.dart _PrivacyChip（:419-470）：(1) 加状态图标——selected 时显示 Icons.check_circle_rounded（或图标换 visibility_off/visibility），未选中 radio_button_unchecked；(2) 文案改状态式：新 ARB key shareShowWeight/shareShowNotes（zh『显示体重』『显示备注』）+ 默认备注不勾（showNotes=false），或保留动词但 chip 内加 ✓；同步 17 ARB；(3) 确认 hideWeight 切换时预览卡真的隐藏体重行（:402 已传 hideWeight）。",
+      "effort": "S",
+      "risk": "改默认值/文案影响分享卡截图测试；ARB 改 17 语言；改 key 名需同步 share_page.dart 与 l10n 生成。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-17",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "preferences_service.dart:76 defaultUsername='健康达人'（各语言本地化默认名，:295-297 getUsername() 未设置时返回 AppLocales.current.defaultUsername），settings_page.dart:305 直接作 subtitle 展示；app_zh.arb:200 settingsWeightGoal='减重目标'（en 'Weight goal' 已中性，对话框内 settingsWeightGoalLabel 已是『目标体重』）；app_en.arb:486 settingsImportFromOldPhoneTileSub 长句+破折号（app_zh.arb:211 同）；settingsExportSubtitle（zh『备份数据为 ZIP 或 Excel 文件』）。",
+      "reason": "截图 36_settings.png/48_settings_top_zh.png 与设备 dump 确认：[02] 用户名|健康达人、[06] 减重目标|未设置…、[10] 导入说明两行挤在一起、[09] 导出副标题。与 privacy-10（同属导入说明文案，privacy.json 标 duplicate_of newbie-17）同源，本条覆盖更全。P2→P3。",
+      "action": "只改 ARB + 一处默认显示：(1) app_zh.arb:200 settingsWeightGoal→『体重目标』，同步 settingsWeightGoalSaved/settingsWeightGoalCleared 文案（en 不动，其他 16 语言查『减重/减肥』措辞）；(2) settingsImportFromOldPhoneTileSub zh 精简为『换机前先导出备份 · 数据只存在本机』，en 'Back up before switching phones — data stays on this phone'；settingsExportSubtitle zh『把全部记录导出为 ZIP 或 Excel』；(3) 用户名：getUsername() 未设置时 subtitle 显新 key settingsUsernameUnset（zh『点此设置名字』/ en 'Tap to set a name'），分享卡/导出文件名不再带 'Healthy Friend'（privacy-16 一并改 Glow-backup 文件名）。",
+      "effort": "S",
+      "risk": "defaultUsername 被 export_service.dart（getUsername 取文件名）与分享卡使用，改占位需确认所有调用方；ARB 改 17 语言。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-18",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "(1) glow_record_sheet.dart:1365/1436 _buildChoiceEntry 拼读屏语义 label 用英文半角句点+空格 '$goodTitle. $goodSub' / '$badTitle. $badSub'（中文得『睡得不错. 午夜前入睡』『喝够了. 1L 以上』）；(2) app_zh.arb:192 waterLiters='{value}L' 无空格（en '{value} L' 有），记录面板『1L 以上』、设置『每天喝1L水』与英文 '1 L' 不一致；(3)『次日凌晨』对 00:00 不准——工作区 14:52 已用 settingsBeforeMidnight 特判修掉。",
+      "reason": "截图 42/43/48 与源码逐项对应。与 a11y-12/designer-07（中文半角句点/次日凌晨，两条互标 duplicate）同主题，但本条定位到记录面板 _buildChoiceEntry 的代码拼接句点与 waterLiters 空格，是两者未精确指出的位置，故 confirmed 并在 notes 提示合并一次修。P2→P3。",
+      "action": "glow_record_sheet.dart:1365/1436 不硬编码 '. '：按 locale 用『，』/『·』（如 languageCode=='zh' ? '$goodTitle，$goodSub' : '$goodTitle. $goodSub'）；app_zh.arb:192 waterLiters 改 '{value} L' 或『{value} 升』（同时把 settingsWaterGoalSubtitle 改成『每天喝 {value} 水』避免双空格）；确认 0:30–2:00 的 recordSleepGoodSub 输出『00:30 前入睡』无 after midnight 尾缀。",
+      "effort": "S",
+      "risk": "waterLiters 被 settings/water_page/today_summary 多处复用，改 zh 模板需同步 settingsWaterGoalSubtitle（settings_page.dart:1058）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-19",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "data_overview_page.dart:818-828 _showStatisticsDialog：睡眠/饮水用 overviewAchievedOfTotal(stats.sleepAchieved, stats.sleepTotal)（app_zh.arb:350 '{achieved}/{total} 天'，分母=有该记录的天数，_calculateStatistics :867-905 逐日 hasSleep/hasWater 计数），运动却用 commonUnitDays(stats.exerciseDays)（'{count} 天'）——同组三项两种格式/口径，sleepTotal=0 时显示 '0/0 天' 无特判。",
+      "reason": "设备 dump（统计弹窗）：早睡打卡 0/0 天、饮水打卡 1/1 天、运动打卡 1 天；截图 47_stats_zh.png 一致。源码确认分母是『有记录天数』且 0/0 未特判。P2→P3。",
+      "action": "data_overview_page.dart _showStatisticsDialog：(1) 运动项改 `overviewAchievedOfTotal(stats.exerciseDays, stats.totalDays)`（totalDays=summaries.length），或三项统一为『已打卡 X 天 / 共记录 Y 天』；(2) total==0 时显新 key overviewNotRecordedYet（zh『未记录』/ en 'Not recorded'）替代 '0/0 天'；(3) 可把 overviewAchievedOfTotal zh 改『达标 {achieved} / 记录 {total} 天』使分母自解释。",
+      "effort": "S",
+      "risk": "overviewAchievedOfTotal 仅此处三处调用；改 zh 模板不影响其他语言。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-20",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "首页 today_records_summary.dart 只有饮食 pill 的 onLongPress 打开记录面板（:265）、运动 pill onLongPress 为空（:303），其余行无长按/滑动删除；删除在二级页：meal_page.dart _showRowMenu（:425，长按或 more_horiz）→Delete→showDeleteUndoSnackBar；exercise_page.dart _showRowMenu（:562）→确认弹窗→showDeleteUndoSnackBar。撤销时长 quick_capture_helper.dart:231-259 kUndoSnackBarDuration=10s（14:34 工作区由 6s 改 10s），showDeleteUndoSnackBar 复用该常量。",
+      "reason": "截图 21_meal_actions.png 显示删除在 More actions 二级菜单，属实；但『toast Undo 5 秒消失、无撤销』不准确——撤销一直在，只是需进二级页；首页行无长按删除属实。与 busy-02 同源的那半已由 10s 修复。P2→P3。",
+      "action": "(1) 撤销时长已 10s，该子项关闭；(2) 最小改动：首页 Today's log 已记录行的 value 区域支持长按菜单（复用 meal/exercise _showRowMenu 模式，抽出共享 showRowMenu），至少给 Weight 与 Sleep/Water 加『删除这条记录』+Undo；或在已记录状态旁放小 more_horiz 入口（不改 1-tap 主按钮）；(3) 详情页保留 More actions，可加『长按可编辑/删除』提示。不建议左滑删除。",
+      "effort": "S",
+      "risk": "长按与卡片 onTap 进详情冲突（需按现有 _IconPill onLongPress: (){} 方式测）；删除后 Undo 依赖各 notifier restore（已有）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-21",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "glow_record_sheet.dart:859-905 _buildMealCapture：_BigCaptureButton（recordCapture『拍张照』，通栏 148 高珊瑚红）+ Row 两个等宽 _SecondaryButton（recordGallery『相册』、recordTextMode『文字补记』，sunken 底 13sp）；_textMode 是 toggle，误触拍照进相机取消回来后文字态保留（14:48 改动后 FastCameraOpenSheetOutcome 设 _textMode=true）；app_zh.arb:134 recordTextMode='文字补记'（en 'Write it down'）。",
+      "reason": "截图 41_sheet_zh.png/16_yesterday_meals.png/18b_after_close_camera.png 与源码一致。『三块同等重量』与产品『拍照是主路径，文字只是补录』原则（glow_record_sheet.dart:74-77 注释、README）冲突，不能采纳；可采纳文案与次级按钮可读性。P2→P3。",
+      "action": "保留拍照大按钮主导：(1) app_zh.arb:134 recordTextMode 由『文字补记』改『打字记一餐』（或『打字记』），en 保留 'Write it down' 或改 'Type it in'，同步 17 ARB；(2) 两个 _SecondaryButton 垂直 padding 15→18 或 minHeight 48，满足 48dp 触控；(3) 不把三按钮做成同等重量。",
+      "effort": "S",
+      "risk": "改 recordTextMode 需同步 17 ARB 与 e2e 脚本文案引用；按钮加高使面板高约 +6dp。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-22",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "(1) glow_record_sheet.dart:85、garden_sheet.dart:20、fasting_sheet.dart:23 调 showModalBottomSheet 未传 barrierLabel，Flutter 默认 MaterialLocalizations.scrimLabel（SDK bottom_sheet.dart 约 1320 行），中文 SDK 译文『纱罩』、阿语『تمويه』——不在本 App ARB；(2) app_theme.dart:219/416 bottomSheetTheme 设 showDragHandle: true，Flutter _DragHandle 自带 label=modalBarrierDismissLabel（中文『关闭』），而各 sheet 又自绘 grabber（glow_record_sheet.dart:705-717、garden_sheet.dart:74/98），导致同时出现两个『关闭』节点（[00] 关闭 @ (540,1101) 来自 drag handle，[03] 关闭 @ (964,1327) 来自 _CircleIconButton semanticLabel: recordClose，:1840）。",
+      "reason": "设备中文 dump 实测：[19] 纱罩 @ (540,519) 1080x1038、[00] 关闭 @ (540,1101)、[03] 关闭 @ (964,1327)；截图 41_sheet_zh.png。与 a11y-04 完全同源（a11y.json 标 a11y-04 duplicate_of newbie-22，本条 canonical）。严重度取较高者 P2。",
+      "action": "不要在 ARB 改『Scrim』。落地：(1) 关掉重复 drag handle 语义——app_theme.dart:219/416 及 settings_page.dart:1399 的 showDragHandle 改 false（各 sheet 已自绘 grabber，同时去掉双横条）；若保留 Flutter drag handle 则删各 sheet 自绘 grabber；(2) 全部 showModalBottomSheet 调用传 barrierLabel（glow_record_sheet.dart:85、garden_sheet.dart:20、fasting_sheet.dart:23/95、exercise_page.dart、weight_page.dart、meal_page.dart、settings_page.dart:1397、quick_capture_helper.dart 等 ~10 处），值用新 ARB key sheetDismissLabel（zh『点空白处收起』/ en 'Dismiss sheet'，17 语言）或复用 commonClose；(3) _CircleIconButton semanticLabel 由 recordClose『关闭』改新 key recordCloseSheet（zh『关闭面板』/ en 'Close sheet'），garden_sheet.dart:693、fast_camera_page.dart:767、fasting_sheet.dart:221 同步。",
+      "effort": "S",
+      "risk": "showDragHandle=false 后需检查是否有 sheet 没自绘 grabber（fasting_sheet 需补或保留 theme）；改语义 label 回归 a11y dump 与 e2e 里 tap '关闭' 脚本；新增 ARB key 17 语言。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-23",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "Snapshot 根因：glow_record_sheet.dart:1682-1795 _buildTypeRow 的已记录角标是 PositionedDirectional(top:-4, end:6) 的 6×6 Container 小圆点；无障碍 label 拼 ', Done/完成'。工作区 14:48 未提交改动已换成 14×14 圆形+10px Icons.check_rounded 对勾徽标（:1736-1760）。",
+      "reason": "截图 10_plus_sheet.png/41_sheet_zh.png 隐约可见小点，源码确认。与 busy-12/designer-09 同根（busy.json 组 [busy-12, newbie-23, designer-09] 保留 busy-12；designer-09 duplicate_of busy-12）。按去重可并入 busy-12，但工作区 14:48 改动已落地（含 _kTypeTabOrder），本条实际已解决。P3。",
+      "action": "无需再改：确认 14:48 的 14px check_rounded 徽标在各语言/2.0× 下不被裁切（top:-6, end:-8，Stack clipBehavior: Clip.none 已设）；如要增强可给已记录未选中 tab 背景换浅绿 successSoft。",
+      "effort": "S",
+      "risk": "无（已落地，只需回归）；其他复核文件引用旧 6px 圆点行号需更新。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "newbie-24",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "home_page.dart:371-405 _buildAnimatedDateHeader 只显示问候语+日期+星期，SliverAppBar 无 title（:300-352），首页无任何 'Glow' 字样或 appTagline（grep home_page.dart 无 Glow/appTagline）；品牌名只在分享卡（shareText/plantShareSubtitle）和设置底部 About 出现。系统层 app label 是 Glow（AndroidManifest / Info.plist）。",
+      "reason": "截图 01_home_en.png 确认首页只有 'Good afternoon / Dec 17, 2026 Thursday'；与 designer-18 的 About 卡不同条。P3 合理。",
+      "action": "home_page.dart _buildAnimatedDateHeader 在问候语上方加一行小字（fontSize 12，inkTertiary/coralText）：新增 ARB key homeBrandLine（zh 'Glow · 本地健康小记' / en 'Glow · your private health log'），或只显示 'Glow'；同步 17 ARB。无需改 Manifest。",
+      "effort": "S",
+      "risk": "首屏纵向多约 18dp，需验小屏/2.0× 下 Today's log 可见性（isLargeText 时可不显示副标）。",
+      "verified_by": "multiple"
+    }
+  ],
+  "duplicates": [
+    {
+      "ids": [
+        "newbie-02",
+        "busy-08"
+      ],
+      "keep": "newbie-02",
+      "note": "同一 formatSleepTargetLabel/formatSleepTargetTime 的 00:00 (after midnight)/次日凌晨；工作区 14:52 已加 settingsBeforeMidnight 修掉 0:00，剩余图表标题短名见 newbie-02 action。"
+    },
+    {
+      "ids": [
+        "newbie-04",
+        "busy-06"
+      ],
+      "keep": "newbie-04",
+      "note": "stayOpenForNext 自动跳下一项 + Workout check-in 无 Undo；工作区 14:48 已改为留在当前项+顶部提示条 Undo/再记一项，回归即可。"
+    },
+    {
+      "ids": [
+        "newbie-09",
+        "designer-01"
+      ],
+      "keep": "newbie-09",
+      "note": "首页右上 4 个纯图标入口；designer.json 已标 designer-01 duplicate_of newbie-09。"
+    },
+    {
+      "ids": [
+        "newbie-01",
+        "designer-03",
+        "busy-10"
+      ],
+      "keep": "newbie-01",
+      "note": "香草术语墙/首屏噪音；designer-03、busy-10 均指向本条；视觉问题归 designer-03，文案与顺序归本条。"
+    },
+    {
+      "ids": [
+        "newbie-11",
+        "designer-04"
+      ],
+      "keep": "newbie-11",
+      "note": "返回在左下角；glow_thumb_bar.dart:8-15 是刻意产品原则需产品拍板；designer-04 的底条副标题独立。"
+    },
+    {
+      "ids": [
+        "newbie-13",
+        "fitness-04"
+      ],
+      "keep": "newbie-13",
+      "note": "运动一点即记无备注/时长；fitness.json 已标 fitness-04 duplicate_of newbie-13；时长需数据层迁移，本轮只做命名统一+可选备注。"
+    },
+    {
+      "ids": [
+        "newbie-15",
+        "fitness-13",
+        "designer-11"
+      ],
+      "keep": "newbie-15",
+      "note": "同一 achievement_rate_chart 页：无记录也 100%（newbie-15/fitness-13）与 100.0%/排版/标题（designer-11）同源，建议一次修复；percent0 已在工作区落地。"
+    },
+    {
+      "ids": [
+        "newbie-17",
+        "privacy-10"
+      ],
+      "keep": "newbie-17",
+      "note": "设置页导入说明文案密集；privacy.json 已标 privacy-10 duplicate_of newbie-17，一并处理英文 goes with it 歧义。"
+    },
+    {
+      "ids": [
+        "newbie-18",
+        "a11y-12",
+        "designer-07"
+      ],
+      "keep": "newbie-18",
+      "note": "中文标点/单位/次日凌晨同主题。a11y.json 标 a11y-12 duplicate_of designer-07，designer.json 标 designer-07 duplicate_of a11y-12，互相指向形成环，主协调者需指定 canonical；建议以 newbie-18 为 zh 文案修复落点（定位到 _buildChoiceEntry 的 '. ' 拼接与 waterLiters 无空格）。"
+    },
+    {
+      "ids": [
+        "newbie-22",
+        "a11y-04"
+      ],
+      "keep": "newbie-22",
+      "note": "记录面板遮罩 scrimLabel『纱罩』与两个『关闭』节点；a11y.json 已标 a11y-04 duplicate_of newbie-22；根因在 SDK MaterialLocalizations + theme showDragHandle，不在业务 ARB。"
+    },
+    {
+      "ids": [
+        "newbie-08",
+        "designer-26"
+      ],
+      "keep": "newbie-08",
+      "note": "香草时间轴刻度无单位（designer-26）+ 首页 1/30 无单位、标本册空态矛盾、术语（newbie-08）。designer.json 的 dup 组把 newbie-08 误列为『次日凌晨』代表，应为 newbie-02。"
+    },
+    {
+      "ids": [
+        "newbie-23",
+        "busy-12",
+        "designer-09"
+      ],
+      "keep": "busy-12",
+      "note": "已记录只显示极小圆点；工作区 14:48 已换成 14px check_rounded 徽标并落地 _kTypeTabOrder，本条与 busy-12 的该子项已解决，无需再派工。"
+    },
+    {
+      "ids": [
+        "newbie-20",
+        "busy-02"
+      ],
+      "keep": "newbie-20",
+      "note": "撤销时长子项与 busy-02 同源，工作区 14:34 已改 10s（kUndoSnackBarDuration）；newbie-20 剩余的『首页行无长按删除』独有。"
+    }
+  ],
+  "notes": "1) 工作区在本轮复核期间（14:33–14:56）被并发修改，且已含多条针对本组发现的修复，签发前请以当前工作区为准复核： (a) glow_record_sheet.dart:1560 _finishNonPhotoSave 不再自动跳下一项，改为顶部提示条『撤销 + 再记一项：X』，_checkInExercise 已传 onUndo（newbie-04/busy-06）； (b) habit_targets_provider.dart:21-45 + glow_record_sheet.dart:832 新增 settingsBeforeMidnight『午夜前入睡/Asleep before midnight』对 0:00 特判（newbie-02 / newbie-18 的『次日凌晨』子项大半已修，图表标题仍是『午夜前入睡达成率』）； (c) quick_capture_helper.dart:231 撤销时长 6s→10s（busy-02 / newbie-20）； (d) achievement_rate_chart.dart 改用 percent0（designer-11），但 _buildNegativePieChart 无记录天数仍算 100%（newbie-15 未修）； (e) glow_record_sheet.dart:1736 已记录角标 6px 圆点→14px check_rounded 徽标，并新增 _kTypeTabOrder（weight 在前，newbie-23/busy-12 已修）； (f) 新增 ARB key recordWeightTapToType 仅用于首页 _InlineWeightStepper，记录面板 recordNoWeightYet 仍是旧文案（newbie-07 半修）； (g) 已安装 release APK 是 11:32 构建，截图与设备 dump 对应旧行为。\n2) 跨条根因合并：① 睡眠目标文案 formatSleepTargetTime/formatSleepTargetLabel（newbie-02/14/18、busy-08、designer-11、a11y-12）——一处改 4 条消；② glow_record_sheet 语义层：_buildChoiceEntry 的 '$goodTitle. $goodSub'（newbie-18）、_CircleIconButton recordClose 与 SDK scrimLabel/modalBarrierDismissLabel + theme showDragHandle:true（newbie-22/a11y-04）——barrierLabel + showDragHandle:false 可同时消掉两个『关闭』与『纱罩』；③ 运动一键落库 _checkInExercise（newbie-04/13、busy-06、fitness-04）——撤销已加，命名统一（exerciseLogShort vs exerciseCheckIn）与可选备注未做；④ 餐自动 neutral 标签 HealthTagUtils.getMealRecordTag(:78-87) + createdAt=now（newbie-06、busy-05）——徽章改『未评分』与补记时间显示是两处；⑤ 香草 ARB：plantProgressDays 已存在但首页硬拼 '1/30'（today_records_summary.dart:697），herbarium_view.dart:29 未判 hasPlant 导致空态矛盾（newbie-08、designer-26、newbie-01/designer-03）——同一次 ARB + 2 个分支改动。\n3) 去重环：a11y-12 ↔ designer-07 互相标 duplicate，需主协调者指定 canonical（建议并入 newbie-18 一起改 zh 文案）；designer.json 的 dup 组 ['designer-07','a11y-12','a11y-04','newbie-08','busy-08'] 把 newbie-08 当作『次日凌晨』代表是笔误（newbie-08 是香草进度/标本册，应为 newbie-02）。\n4) 原报告里几处与源码/设备不符、已在各 reason 里订正：newbie-07『点一次 +0.5 变 60.1』设备实测是 60.5（+0.1 才是 60.1）；newbie-10 未复现『点大卡跳 Meals』（tap 整卡节点无反应）；newbie-12『日期无箭头』——GlowDateSwitcher 已有 14px expand_more 与胶囊边框；newbie-16『两个 chip 默认都粉色』——只有 Hide notes 是粉（默认已选）；newbie-21『误触文字保留』属实，但『三块同等重量』与拍照主路径设计原则冲突需换方案。\n5) 测试注意：test/bidi_numbers_test.dart:124 断言 AppNumberFormat.percent1 的 LRI/PDI 包裹——改百分比不要动 percent1（percent0 已落地）；改 ARB 后需 gen-l10n 并同步 17 个 arb；改 e2e 脚本里引用的文案（『关闭』『记录到』『运动打卡』等）需同步。"
+}

@@ -62,7 +62,6 @@ android {
     defaultConfig {
         applicationId "com.glow.app"
         minSdkVersion 26
-        targetSdkVersion 37
         targetSdk flutter.targetSdkVersion
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName

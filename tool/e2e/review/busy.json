@@ -1,0 +1,177 @@
+{
+ "group": "busy",
+ "items": [
+  {
+   "id": "busy-01",
+   "verdict": "confirmed",
+   "severity": "P1",
+   "root_cause": "lib/features/home/presentation/widgets/today_records_summary.dart:290-317（不是 home_page.dart）：Exercise 行 `Log` 的 onTap 直接调用 `exerciseNotifier.addExerciseCheckIn()`（exercise_provider.dart:177 → `_saveOptimistic` 无去重地追加），没有 sleep/water 那样的 600ms 防抖（同文件 :57-59、:361/:423）也没有 `_busy`/在途锁；每次点击 `showUndoSnackBar` 还会 `hideCurrentSnackBar()`（quick_capture_helper.dart:252），所以只剩一条 Undo、只能撤最后一条。",
+   "reason": "设备复现：在首页连续点「记运动」三次，运动计数依次 1 笔→2 笔→3 笔，每次生成独立记录且无任何拦截；截图 41/45 显示 4 张完全同文案卡片。对比同页 Sleep/Water 有 600ms 防抖、sheet 内 `_checkInExercise` 有 `_busy` 锁。",
+   "action": "① 在 `_TodayRecordsSummaryState` 增加 `_lastExerciseLogMs`，仿照 `_toggleDebounceMs` 做 600–800ms 防抖；② 更根本：在 `ExerciseNotifier.addExerciseCheckIn` 内做同源去重——同一日期内若已有 60s 内创建的待处理/已保存无图 check-in（或 `_pendingSaves` 已有同类在途），直接返回那条已有记录而不新建；或按日期把连续点击合并为更新同一条（exercise_repository 加 `getCheckInsByDate`）；③ Undo 需追踪本次点击创建的全部记录 id 一并删除（若保留防抖则只需一条）。不建议「再点=取消」：运动一天可能真有好几笔，删除语义会误伤。",
+   "effort": "S",
+   "risk": "去重窗口过大会吞掉用户真的想连记的第二条运动；建议只对「无图 check-in」做同分钟合并，并用测试覆盖。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-02",
+   "verdict": "confirmed_needs_rework",
+   "severity": "P2",
+   "root_cause": "lib/features/quick_record/presentation/quick_capture_helper.dart：undo 浮条时长硬编码 6 秒——`showUndoSnackBarWithMessenger` :257、`showDeleteUndoSnackBar` :308、`_showMealCapturedSnackBar` :346 三处 `duration: const Duration(seconds: 6), persist: false`，且任何新 SnackBar 都会 `hideCurrentSnackBar()` 顶掉上一条，没有常驻的撤销入口。",
+   "reason": "源码确认 6s 时长；截图 04→05、26→27 显示 Snackbar 消失后 Undo 即不可用。但原建议「破坏性操作不自动消失 / 30 秒 / 列表里灰显 24h 可恢复 / 上滑固定」超出了 SnackBar 与当前数据层的能力，工作量 L 且 Flutter 3.50 的 SnackBar 没有「上滑固定」语义，属于过度设计。6s 已高于 Material 默认 4s，核心问题是偏短而非缺失。",
+   "action": "小落地：在 quick_capture_helper.dart 顶部提一个常量 `const kUndoSnackBarDuration = Duration(seconds: 10);`，把上述三处 6 秒改为引用它（Flutter 在开启 TalkBack/无障碍时会自动延长带 action 的 SnackBar，无需特殊处理）；「Change meal」暂保留不动（已有 isLargeText 折行分支）。若后续真要做持久撤销，再在数据层补 soft-delete，不在本次范围。",
+   "effort": "S",
+   "risk": "10s 浮条会遮挡首页底部「Snap to log」区域更久，连续操作时新条顶旧条的行为不变；无功能风险。",
+   "verified_by": "code"
+  },
+  {
+   "id": "busy-03",
+   "verdict": "duplicate",
+   "duplicate_of": "privacy-09",
+   "severity": "P2",
+   "root_cause": "lib/features/quick_record/presentation/fast_camera_page.dart:234-240 首次进页直接创建 `CameraController` 触发系统 CAMERA 权限弹窗（无任何 App 内前置说明）；`Snap to log` 副标题 `homeQuickRecordSubtitle`（app_en.arb:97 \"One photo, logged in 2 seconds\"）未提示首次需授权。",
+   "reason": "与 privacy-09「首次打开相机时没有任何 App 内的权限说明」是同一根因（首次进入相机即弹系统权限框）；busy-03 的「两秒承诺被权限弹窗打断」是同一事件的另一面。另外原建议「引导页/首次启动时前置申请相机权限」在 Android 上反而是反模式（无上下文的权限请求更易被拒），且相机页已有 `Library` / `Write it down` 降级入口。",
+   "action": "按 privacy-09 的方案落地：在 fast_camera_page `_initCamera` 前或首次点 Snap to log 时先展示内联说明（相机仅用于拍餐/运动、照片存 App 私有目录不录像），再触发系统弹窗；同时把 `homeQuickRecordSubtitle`（app_en.arb:97 / app_zh.arb 对应 key）从「One photo, logged in 2 seconds / 一张照片，2 秒记完」改成不承诺具体秒数的说法，如「One photo, done」。不前置到引导页。",
+   "effort": "S",
+   "risk": "改副标题会牵动 17 个 ARB 的 `homeQuickRecordSubtitle`；前置说明若做过重会拖慢首拍路径，建议一行内嵌提示。",
+   "verified_by": "code"
+  },
+  {
+   "id": "busy-04",
+   "verdict": "confirmed",
+   "severity": "P2",
+   "root_cause": "lib/features/weight/presentation/pages/weight_page.dart:776 删除确认弹窗使用 `weightDeleteBodyUnit`（app_en.arb:1305 / app_zh.arb:569，内容为「…This can't be undone. / 删除后无法恢复。」），但 :804 删除后调用 `showUndoSnackBar(commonDeleted, Undo → restoreRecord)` 实际可撤销；Meals/Exercise 已改用 `mealDeleteConfirmUndo` / `exerciseDeleteConfirmUndo`（\"You can undo right after.\"，meal_page.dart:748、exercise_page.dart:751），只有 Weight 没同步。",
+   "reason": "截图 22 弹窗正文与 23 的 `Deleted | Undo` 浮条直接矛盾；源码确认措辞来自 ARB 键 `weightDeleteBodyUnit`，而行为是可撤销的。",
+   "action": "在 17 个 ARB 新增 `weightDeleteConfirmUndo`（en: \"Delete this weight entry? You can undo right after.\"，zh: \"删除这条体重记录？删除后可以撤销。\"，对齐 `mealDeleteConfirmUndo` 的写法），运行 `flutter gen-l10n`；weight_page.dart:776 改传 `context.l10n.weightDeleteConfirmUndo`（弹窗标题保留 `weightDeleteTitle`，不再拼日期体重）。不要直接删 `weightDeleteBody`，test/export_import_test.dart:840 仍在断言它；其余未使用的旧键（mealDeleteConfirm / exerciseDeleteConfirm / recordDeleteBody / commonUndoHint）可留待统一清理。",
+   "effort": "S",
+   "risk": "需同步 17 个 ARB 并重新生成 app_localizations_*.dart；注意别破坏 export_import_test.dart 对 weightDeleteBody 的引用。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-05",
+   "verdict": "confirmed",
+   "severity": "P2",
+   "root_cause": "lib/data/repositories/meal_repository.dart:54-64 `addRecord` 无论 `date` 是哪天都把 `createdAt` 设为 `DateTime.now()`；lib/features/meal/providers/meal_provider.dart:127-129 乐观记录同样 `createdAt: now`；卡片 lib/features/meal/presentation/pages/meal_page.dart:343 用 `AppDateUtils.formatClock(context, meal.createdAt)` 把创建时刻当用餐时间展示（列表还按 createdAt 排序，补记条目会排到当天最前）。",
+   "reason": "截图 28 dump 显示 Dec 16 的补记卡片为 `Dinner | 1:01 PM`，即当天操作时刻；代码确认 `createdAt` 取自 now 而非餐时。与 newbie-06 的「补记用当前时间」同源，但 busy-05 定位更聚焦，建议保留为本条 canonical（见 notes）。",
+   "action": "最小改法：meal_page.dart:343 处判断 `meal.date != AppDateUtils.dateToString(meal.createdAt)`（或直接比较 `meal.date != AppDateUtils.today`）时，时间位改成显示新增 ARB 文案 `mealBackfilledLabel`（en: \"Backfilled · for {date}\" / zh: \"补记 · {date}\"；或只显示 \"Backfilled\"），不再显示 HH:mm；Overview/分享/图表如也取 createdAt 同样处理。中期再考虑给 MealRecord 加可选 `mealTime` 字段（数据层迁移，L）。",
+   "effort": "S",
+   "risk": "只改卡片展示不改排序；`meal.date != today` 的判断对「昨天补记但 createdAt 恰为今天」正确，对历史数据也成立（过去所有记录 date != createdAt 的日期部分都会显示补记，需确认是否符合预期，或改为只在 `date != createdAt 的日期` 时显示）。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-06",
+   "verdict": "duplicate",
+   "duplicate_of": "newbie-04",
+   "severity": "P2",
+   "root_cause": "lib/features/quick_record/presentation/glow_record_sheet.dart:1334-1352 `_finishNonPhotoSave`：`widget.stayOpenForNext && !_userPickedType` 时 `_type = _nextUnrecordedTypeForDate()` 自动切到下一个未记类型并 `_toast(savedMessage)`（:478，4 秒无 Undo）；首页 `+` 入口 home_page.dart:591-595 与餐行长按 today_records_summary.dart:251-255 都传 `stayOpenForNext: true`；sheet 内 `_checkInExercise`（glow_record_sheet.dart:1069-1083）只有 `_busy` 锁、点一下即落库。",
+   "reason": "与 newbie-04「体重点 Save 后面板不关、无说明地跳到 Log Exercise，顺手一点 Workout check-in 就误记」完全同一根因与同一现象；截图 15 复现。busy-06 额外指出「面板内保存无 Undo」也属实。",
+   "action": "二选一落地（建议 A）：A) 把 `stayOpenForNext` 的自动跳转改成显式询问——保存后 toast 改为「已记录 · 再记一项 / 完成」两个按钮（或 Save 后直接 `_pop()`，仅当用户点了「再记一项」才继续），并把 `_toast` 增加带 Undo 的重载（weight/sleep/water 均可 `restoreToday(previous)`）；B) 保留连记但 `_nextUnrecordedTypeForDate` 跳过 Exercise 或让 sheet 内 Exercise 打卡也走确认。改动集中在 glow_record_sheet.dart `_finishNonPhotoSave` 与 `_toast`。",
+   "effort": "M",
+   "risk": "`stayOpenForNext` 是「连续补全」产品设计，直接把默认改关闭会改变首页 `+` 与餐行长按的既有流程，需产品确认；`_userPickedType` 分支要保留。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-07",
+   "verdict": "confirmed",
+   "severity": "P2",
+   "root_cause": "首页补录入口只有 `+`（home_page.dart:588-595，semanticLabel `homeMoreRecord` 无「补记/昨天」提示）→ sheet 顶栏日期文字（glow_record_sheet.dart:629-650）→ `_pickDate`（:282-299）调 Material `showDatePicker` 整屏日历；日期行没有前后天按钮，首页 Today's log 也无昨天切换，Overview 路径需另点日期再点 `Log this day`（data_overview_page.dart:462）。",
+   "reason": "截图 11→12→13 与 17→18→24 复现了 4 步路径；源码确认没有 yesterday 快捷入口。`_firstUnrecordedType`（home_page.dart:623-660）在数据加载中返回 meal、加载完成后可能返回 weight，落点确实不稳定。",
+   "action": "小改 glow_record_sheet.dart 顶栏日期控件（:629-650）：左右各加一个 `‹` / `›` 图标按钮（点击 = `_date ± 1 天`，上限今天，`_loadWeight()`），点中间日期才开日历；并在 `_pickDate` 前或标题下加一行快捷 chip（若不想自定义日历，可在 `showGlowRecordSheet` 内加 `Yesterday` 快捷 chip 直接设 `_date = 今天-1`）。首页 `+` 的 Tooltip/semanticLabel 改为 `补记昨天/其他日期`（新增 ARB key，勿改 `homeMoreRecord` 以免牵动 a11y 断言）。不建议重写日期选择器。",
+   "effort": "S",
+   "risk": "`_pickDate` 后已有 `_loadWeight()`，前后天切换必须复用同一逻辑；`lastDate: now` 限制不可选未来要保留。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-08",
+   "verdict": "duplicate",
+   "duplicate_of": "newbie-02",
+   "severity": "P2",
+   "root_cause": "lib/core/providers/habit_targets_provider.dart:35-45 `formatSleepTargetLabel`：当 `h >= 0 && h <= 2` 时给 `settingsBeforeTime(time)` 拼上 ` (${settingsAfterMidnight})`，默认目标 0:00 于是产出 \"Asleep before 00:00 (after midnight)\" / \"00:00前睡觉 (次日凌晨)\"（app_en.arb:562-563、app_zh.arb:271-272）。",
+   "reason": "与 newbie-02 同一根因（同一函数、同一文案，newbie-02 还覆盖设置页/图表标题），且设备 dump 也确认中文为「未记录 · 00:00前睡觉 (次日凌晨)」。不重复计一条。",
+   "action": "按 newbie-02 处理：`formatSleepTargetLabel` 对 0:00 特判（en: \"Asleep before midnight\" / zh: \"午夜前入睡\"），对 0:30–2:00 改为 \"Asleep by 00:30\" 不拼 after midnight；同步清理 `formatSleepTargetTime`（:21-32）与 settings/charts 的调用方，并更新相关 ARB（settingsBeforeTime/settingsAfterMidnight）与 17 语言生成文件。",
+   "effort": "S",
+   "risk": "`formatSleepTargetLabel` 被首页、设置页（settings_page.dart:326/1018/1036）多处复用，改文案会同时影响这些位置（这正是期望的）；注意保留对 23:00 等非 0–2 点的原输出。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-09",
+   "verdict": "confirmed_needs_rework",
+   "severity": "P3",
+   "root_cause": "lib/features/data_overview/presentation/pages/data_overview_page.dart:534-633 日详情只调 `_buildDetailItem`（:676-729），每个条目都 `onTap` 导航到模块页并传 `initialDate`，行尾只有 `chevron_right`，没有 More actions/编辑/删除；编辑只能进模块页再走行内 `More actions` → 菜单 → 确认弹窗（如 weight_page.dart:731-815）。",
+   "reason": "源码与截图 18/19/20/29 确认 Overview 日详情只读。但「在 Overview 内每条直接编辑/删除」会把 weight/meal/exercise 三种记录的菜单、确认弹窗、undo 逻辑复制进 Overview，维护成本高，且 Overview 定位是索引页；原建议「左滑删除 + 统一 Delete N items 轻确认」是跨模块重构（L），不切实际。",
+   "action": "更小的落地方案：给 `_buildDetailItem` 增加可选 `Widget? trailing`，仅对「体重」行加 `more_horiz` 按钮，复用抽出来的 weight 删除 helper（把 weight_page.dart `_confirmDelete` 逻辑抽到 weight 模块的共享函数或 provider 方法里，从 Overview 调用，弹同一个确认框 + undo），餐/运动行保持跳转模块页。另可把模块页 `initialDate` 传入后自动滚到该日期对应记录并高亮，降低 findBy-eye 成本。Overview `_selectedDay` 在 Navigator.push 返回后本来就保留（State 未销毁），无需改返回逻辑。",
+   "effort": "M",
+   "risk": "抽共享删除 helper 时保证 undo 快照与 Provider 刷新路径一致；不要在 Overview 里重复实现删除确认。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-10",
+   "verdict": "duplicate",
+   "duplicate_of": "designer-03",
+   "severity": "P3",
+   "root_cause": "lib/features/home/presentation/widgets/today_records_summary.dart:105、612-700 `_buildGardenRow` 放在 Today's log 卡片最上方；空态标题 `plantChooseTitle`（\"Choose a windowsill herb\"）+ 副标题 `plantChooseSubtitle`（\"It joins your herbarium when it matures — then pick the next one\"，app_en.arb:1011 / app_zh.arb:475-476）在 5/5 满时仍然占据卡片第一行。",
+   "reason": "截图 01 与 44 复现；与 newbie-01（首次打开无引导 + 香草术语墙）和 designer-03（香草区块占首屏、术语墙）同一根因。设计层的视觉/命中的主问题归 designer-03，本条不重复计。",
+   "action": "按 designer-03 的主方案（收窄/降权香草区、去掉 herbarium/matures 术语）；本条补充的小点：5/5 全满时把 `_buildGardenRow` 收成卡片底部一行小入口，别压在 Today's log 标题上方。文案改动词式（如 \"Plant today's herb\" / \"种一株香草\"），并同步 17 个 ARB 的 `plantChooseSubtitle`/`plantChooseTitle`。",
+   "effort": "S",
+   "risk": "ARB 文案改动影响 garden_sheet/设置等引用 `plantChooseTitle` 的页面，需一起回归；`plantMatureHint` 与 `_gardenTitle` 的 a11y label 要同步。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-11",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "lib/features/home/presentation/widgets/today_records_summary.dart:157-166 展开时 `_draftWeight = _weightDraftBase ?? 60.0; _weightTouched = false`，:183-204 `if (_weightDraftBase == null && !_weightTouched)` 点 ✓ 只弹 `recordWeightAdjustFirst` toast（\"Adjust the weight first\"）不保存；而展开步进器显示的是真实的 \"60.0 kg\"（`_InlineWeightStepper` :1066 传 `weightKg: _draftWeight`），新用户无法直接存 60.0，且 60.0 看起来像真实值。对比 sheet 中 `_loadWeight`（glow_record_sheet.dart:258-289）已改为显示 `--` 且提供 `showWeightNumericInputDialog`（quick_capture_helper.dart:574）。",
+   "reason": "截图 38 显示无体重历史时步进器直接显示 `60.0 kg`；源码确认 `_weightDraftBase == null` 且未调过时 ✓ 被拦截。",
+   "action": "小改 today_records_summary.dart：当 `_weightDraftBase == null` 时把 stepper 的显示改成占位 `-- kg`（传 `weightKg: _weightDraftBase == null && !_weightTouched ? null : _draftWeight` 给 `_InlineWeightStepper`，null 时 Text 显示 `--`），点 ✓ 或点数字时直接调已有的 `showWeightNumericInputDialog(context, initialWeightKg: 60.0, unit: weightUnit)`（复用 quick_capture_helper.dart:574），返回非空即保存并置 `_weightTouched = true`；有历史体重时维持沿用 `_weightDraftBase` 可直存。",
+   "effort": "S",
+   "risk": "modify `_InlineWeightStepper` 签名要同步 `WeightUnit` 显示分支；首次弹窗预填 60.0 时仍需用户手输或确认，避免无感写入 60.0。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-12",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "lib/features/quick_record/presentation/glow_record_sheet.dart:30-36 `enum GlowRecordType` 声明顺序即底部 tab 顺序（meal, weight, exercise, sleep, water），`_buildTypeRow` :1449 直接遍历 `GlowRecordType.values`；首页 Today's log 顺序是 Weight/Meals/Exercise/Sleep/Water（today_records_summary.dart:127/229/261/337/400）；已记录标记是 `_buildTypeRow` 内 6×6 小圆点（:1500 附近 `PositionedDirectional(top: -4, end: 6, child: Container(width: 6, height: 6 ...))`），视觉上几乎不可见。",
+   "reason": "源码确认两处顺序不一致；截图 11/13 显示 5 个 tab 顺序为 Meals/Weight/...，切到 Dec 16 后只靠小圆点变化区分，弱。与 newbie-23、designer-09 的「已完成只有极小圆点」部分重叠，但顺序不一致是本条独有。",
+   "action": "不要改 enum 顺序（`_nextUnrecordedTypeForDate` :1425 也依赖 `GlowRecordType.values`）。在 glow_record_sheet.dart 加 `const _kTypeTabOrder = [GlowRecordType.weight, GlowRecordType.meal, GlowRecordType.exercise, GlowRecordType.sleep, GlowRecordType.water];` 并让 `_buildTypeRow` 遍历它；把 6px 圆点换成图标角标：已记录 tab 右上角加 `Icons.check_circle_rounded`（14px）或给已记录 tab 在未选中时用 `successSoft` 浅填充 + 小 `✓`，同时把 Semantics label 里已有的 `, ${l10n.commonDone}` 保留。",
+   "effort": "S",
+   "risk": "`_kTypeTabOrder` 只影响渲染顺序；注意 RTL 下 `PositionedDirectional` 保持一致；2.0× 大字号下角标不能溢出。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "busy-13",
+   "verdict": "invalid",
+   "severity": "P3",
+   "root_cause": "lib/features/meal/presentation/pages/meal_page.dart:647-685 `_showEditNoteDialog` 的 AlertDialog content 已经包在 `SingleChildScrollView`（:653），TextField `maxLines: 3, minLines: 1`（:656-657），Save 在 actions 里始终渲染；`u key back` 收起的是系统键盘，不是 App 控件。",
+   "reason": "截图 30/32 显示对话框完整可见、Cancel/Save 均在屏内且可点（32 里键盘已收起），不存在「被压得只剩半截」；所谓「IME 工具栏」是 Gboard 自带工具栏，App 无法控制也非 App 渲染问题。现象是误读，非产品缺陷。",
+   "action": "",
+   "effort": "S",
+   "risk": "无",
+   "verified_by": "screenshot"
+  }
+ ],
+ "duplicates": [
+  [
+   "busy-03",
+   "privacy-09"
+  ],
+  [
+   "busy-06",
+   "newbie-04"
+  ],
+  [
+   "busy-08",
+   "newbie-02"
+  ],
+  [
+   "busy-10",
+   "newbie-01",
+   "designer-03"
+  ],
+  [
+   "busy-12",
+   "newbie-23",
+   "designer-09"
+  ]
+ ],
+ "notes": "1) busy-01 的根因不在 home_page.dart，而在 today_records_summary.dart:290-317（Exercise 行 Log 的 onTap）；同一无防抖问题只在首页此按钮，sheet 内 `_checkInExercise` 有 `_busy` 锁。2) busy-04 与 busy-02 同属「删除/撤销」链路：weight_page.dart:776 用 weightDeleteBodyUnit + :804 showUndoSnackBar；修 busy-04 时不要删 weightDeleteBody（test/export_import_test.dart:840 仍断言它），且 17 个 ARB 都要新增 key。3) busy-05 与 newbie-06 高度同源（createdAt=now 被当作用餐时间），建议保留 busy-05 作为「补记时间展示」canonical，newbie-06 的「Okay 健康度/不可改餐时」可在新条目里单列。4) busy-07 与 newbie-03（+ 落点/类型菜单）、designer-10/27（日期控件样式/无 chevron）相邻但不同根因：busy-07 修 glow_record_sheet.dart 日期行左右箭头即可，属于 S。5) busy-11 与 fitness-09（默认 60.0）、newbie-07（步进输入方式）相邻；sheet 已有 `--` 占位 + `showWeightNumericInputDialog`（quick_capture_helper.dart:574）可直接复用到首页内联步进器。6) busy-02 与 newbie-20 的「toast Undo 几秒消失」同源，但 busy-02 给出了三处硬编码 6s 的准确位置（quick_capture_helper.dart:257/308/346），修一处常量即可覆盖。7) busy-09 原文「从 Weight 页返回后 Overview 选中日期是否保留需要重新点」不成立：Navigator.push 返回后 `_selectedDay` 仍保留在 State 中。8) 设备状态说明：验证期间我在模拟器上保存了体重 61.0 kg、连续点了 3 次运动打卡（留下 3 条 exercise 记录），结束时已 `u unlock review_busy`，未改 fontscale（保持 1.0）。"
+}

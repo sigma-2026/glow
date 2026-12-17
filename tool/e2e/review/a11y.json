@@ -1,0 +1,207 @@
+{
+ "group": "a11y",
+ "items": [
+  {
+   "id": "a11y-01",
+   "verdict": "confirmed",
+   "severity": "P1",
+   "root_cause": "lib/core/widgets/glow_pressable.dart:91-101：带 semanticLabel 时返回 `Semantics(button, label, onTap, child: content)` 但没有 `excludeSemantics: true`，于是「GlowPressable 的语义节点」和「子 Text 自己的语义节点」各成一颗可聚焦节点且 bounds 相同。首页 today_records_summary.dart 的 _ActionPill(791-847)/_IconPill(729-789)/garden GlowPressable(628-634)、data_stats_card.dart:90-110 的 See trend、home_page.dart:518 的底部主按钮、记录面板 1577 的 _CircleIconButton/1890 _WeightValueEditor 全是这个模式。",
+   "reason": "源码确认根因在 GlowPressable 的 Semantics 未排除子节点语义。设备复现（1.0× 首页 dump）：[09] 体重 61.0 kg, 微调 与 [10] 微调 同为 (905,753) 172x115；[14] 运动打卡 与 [15] 记运动 同为 (760,1008) 199x116；[25]/[26] 看趋势 同为 (921,1936) 117x66；[27]/[28] 拍照记录 同为 (450,2235) 817x152；记录面板 [05] 61.0 kg, 修改体重 与 [06] 61.0 | kg 同为 (540,1602) 262x168。06/07 罗勒节点同理。",
+   "action": "在 lib/core/widgets/glow_pressable.dart 的 `if (widget.semanticLabel != null)` 分支里让 Semantics 自带容器并吞掉子树语义：`return Semantics(container: true, excludeSemantics: true, button: widget.semanticButton, enabled: widget.enabled, label: widget.semanticLabel, onTap: ...)`（可加一个可选参数 `excludeChildSemantics = true` 便于个别需要保留下层节点的调用点关闭）。改这一处可同时修掉首页、底部条、记录面板的成对节点；改完用 dump 复验 [09]/[10]、[14]/[15]、[25]/[26]、[27]/[28]、[05]/[06] 均只剩一个节点。",
+   "effort": "S",
+   "risk": "全仓 71 处 GlowPressable 共用；若有带 semanticLabel 的 GlowPressable 内部再嵌交互控件（如另一颗 GlowPressable/IconButton），excludeSemantics 会把内层动作从读屏树里隐藏，需先 grep/抽查嵌套用法（本组复核的首页与记录面板各处均为纯文本/图标子节点，无此情况）。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-02",
+   "verdict": "invalid",
+   "severity": "P3",
+   "root_cause": "today_records_summary.dart:81/545-558 已有 isLargeText 分支（2.0× 时把 trailing 按钮换到 leftInfo 下方单独一行，_IconPill 只有 minWidth/minHeight 44 + padding，无固定高度、无 FittedBox 压缩）。所谓 62-67px 高是 uiautomator 把位于视口底边、被底部固定条截断的节点 bounds 裁到可见区域后的读数（见 11_home_2x.png 里 Log 胶囊正好被 Snap to log 底栏切掉）。",
+   "reason": "设备验证（u fontscale 2.0 重启后 dump）：[14] 运动打卡 @ (713,1830) 294x126（48dp）、[16] 运动: 拍张照 @ (933,1829) 116x115（44dp），并未被压扁；滚动后 [11] 运动打卡 294x126 / [13] 运动: 拍张照 116x116 仍是完整尺寸；1.0× 实拍按钮 199x116，2.0× 反而更大（294x126）。同屏 Meals 相机 116x115 与 Exercise 相机 116x115 一致。原结论把「节点被视口裁切」误读成「按钮被行高挤压」。",
+   "action": "",
+   "effort": "S",
+   "risk": "无需改动。复核其他「节点变矮」类发现时注意：uiautomator bounds 会被视口裁切，只对完整可见节点量尺寸（48dp≈126px @420dpi）。",
+   "verified_by": "device"
+  },
+  {
+   "id": "a11y-03",
+   "verdict": "confirmed",
+   "severity": "P2",
+   "root_cause": "多处控件没有 48dp 最小触控约束或约束偏小：data_stats_card.dart:90-100 的 See trend 只有 Padding(4)（25dp 高）；glow_record_sheet.dart:1992-2024 _WeightQuickDeltaChip padding vertical 7（31dp）；同文件 801-845 餐别 chips padding vertical 9（~35dp）；today_records_summary.dart:939 _ToggleChip `minHeight: 40`（40dp）；today_records_summary.dart:757/817 _IconPill/_ActionPill 为 44dp；today_records_summary.dart:1148 _StepTextChip 为 40dp。",
+   "reason": "设备 1.0× dump 实测：看趋势 117x66（25dp 高，中文；阿语 166x71 同理）；记录面板 −0.5/−0.1/+0.1/+0.5 均 133x82（31dp）；睡眠: 是/否、饮水: 是/否 115x105（40dp）；相机 116x116（44dp）；按 420dpi 下 48dp=126px 换算全部 <48dp，与源码约束一致。餐别 chips 193x92（35dp）来自报告截图/源码。",
+   "action": "统一把几个小控件提升到 ≥48dp 视觉高度（不必改视觉尺寸，扩大热区即可）：(1) data_stats_card.dart See trend 外层改 `ConstrainedBox(constraints: BoxConstraints(minHeight: 48))` + `Align`/`Center`，或整行可点；(2) glow_record_sheet.dart _WeightQuickDeltaChip（2009 行）Container 加 `constraints: BoxConstraints(minHeight: 48)` 并把横向 padding 扩到 16；(3) 同文件 _buildMealTypeChips（~817 行）AnimatedContainer 加 `constraints: BoxConstraints(minHeight: 48)`（padding vertical 从 9 调到保证 48 高）；(4) today_records_summary.dart:939 _ToggleChip minHeight 40→48；(5) 757/817 _IconPill/_ActionPill minWidth/minHeight 44→48；(6) 1148 _StepTextChip minHeight 40→48。",
+   "effort": "S",
+   "risk": "首页 Today's records 卡与记录面板高度会增加约 10–20dp，2.0× 下首屏可见内容略少（已有滚动）；需顺手看 320dp 窄屏 + 德语/阿语长标签下胶囊不换行溢出。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-04",
+   "verdict": "duplicate",
+   "duplicate_of": "newbie-22",
+   "severity": "P2",
+   "root_cause": "glow_record_sheet.dart:74-88 调 showModalBottomSheet 未传 barrierLabel，Flutter 默认取 MaterialLocalizations.scrimLabel（SDK bottom_sheet.dart:1320），中文=「纱罩」、阿语=「تمويه」；同时 app_theme.dart:218-225/415-422 的 bottomSheetTheme 设了 showDragHandle: true，Flutter 的 _DragHandle（bottom_sheet.dart:463）自带一个 label=modalBarrierDismissLabel 的语义节点（中文「关闭」），与 _CircleIconButton（glow_record_sheet.dart:1577-1580 semanticLabel: recordClose「关闭」）同名。",
+   "reason": "设备复现（简体中文记录面板 dump）：[13] 纱罩 @ (540,526) 1080x1053（遮罩）；[00] 关闭 @ (540,1116) 126x126（主题 drag handle，非 App 自绘 grabber）；[03] 关闭 @ (964,1343) 115x115（右上关闭钮）。与 newbie-22 完全同源（同一遮罩节点、同一对「关闭」），newbie-22 还给了中英文对照；按去重规则标 duplicate 并保留 newbie-22。",
+   "action": "保留新根因说明：不要在 ARB 里改「Scrim」——它不在本项目源码里，是 Flutter 的 scrimLabel。落地：(1) lib/features/quick_record/presentation/glow_record_sheet.dart:74 的 showModalBottomSheet 加 `barrierLabel: context.l10n.commonClose`（或新 key sheetScrimDismissLabel「关闭面板/Close sheet」），其余 ~10 处 showModalBottomSheet（weight_page 727、quick_capture_helper 492、garden_sheet 20、exercise_page 561、settings_page 1397、fasting_sheet 23/95、meal_page 427、plant_share_card 198、herbarium_view 183）抽一个 helper 统一传；(2) 去掉主题级 showDragHandle:true（app_theme.dart:218/415）或改用 `showDragHandle: false`，因为 GlowRecordSheet 已自绘 _buildGrabber（glow_record_sheet.dart:588），可消除与右上按钮同名的第二个「关闭」；若保留 handle 就把 recordClose 的语义 label 改为「关闭面板」。",
+   "effort": "S",
+   "risk": "改 barrierLabel 后各语言读屏会读出「关闭」，与右上角「关闭」仍同名时需配合第 (2) 步区分；移除主题 drag handle 会让其他用 showModalBottomSheet 且依赖它在顶部留 48dp 的弹层上移，需抽查 garden/fasting/weight 等 10 处底部弹层的顶部安全区。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-05",
+   "verdict": "confirmed",
+   "severity": "P2",
+   "root_cause": "lib/l10n/app_ar.arb:64 homeWeekSome=\"سجّلت {count} يوماً هذا الأسبوع\"、:370 chartsBasedOnDays=\"استناداً إلى {count} يوماً من السجلات\"、:375 chartsControlRateDays=\"معدل التحكم خلال {count} أيام مسجّلة\" 均为单模板，没有 app_en.arb:134/744 那样的 ICU plural；生成的 app_localizations_ar.dart 里也是单模板，count=1 直接拼出「1 يوماً」「1 أيام」。同文件还有 16 个 `{count}` key 无 plural 分支。",
+   "reason": "源码确认属实：英文源有 plural，阿语（以及 de/fr/es/it/pt/ru 等）去掉了 plural 分支；count=1 的几条输出肯定是语法错误。另外 app_en.arb:780 chartsControlRateDays 本身也没有 plural（英文 1 时是 \"1 recorded days\"）。与 a11y-07 同源（非英文 ARB 集体丢 plural）。",
+   "action": "在 app_ar.arb 给这三条补 ICU plural（0/1/2/few/many/other，至少 one/other）：homeWeekSome 例 `{count, plural, one{سجّلت يوماً واحداً هذا الأسبوع} two{سجّلت يومين هذا الأسبوع} few{سجّلت {count} أيام هذا الأسبوع} other{سجّلت {count} يوماً هذا الأسبوع}}`；chartsBasedOnDays / chartsControlRateDays 同样处理并请阿语母语者校对。顺带把 app_en.arb:780 chartsControlRateDays 补成 `{count, plural, =1{Control rate for {count} recorded day} other{...}}`，并统一阿语 1 升的 `waterLiters`（app_ar.arb:192 \"{value} لتر\"）在 count=1 时显示「لتر واحد」。改完跑 flutter gen-l10n 并重跑 ARB 校验。",
+   "effort": "S",
+   "risk": "ARB 里 plural 分支文案必须由阿语母语/翻译校对，尤其 few/many 的格与数词搭配；改 ARB 需重新生成 app_localizations_ar.dart（勿手改生成文件）。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-06",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "总览日历用 table_calendar，lib/features/data_overview/presentation/pages/data_overview_page.dart:216-217 传 `locale: AppLocales.current.localeName`，其月标题由 table_calendar 内部 `DateFormat.yMMMM(locale).format(focusedMonth)`（table_calendar-3.3.0/lib/src/widgets/calendar_header.dart:42-43）生成、未设 useNativeDigits=false，所以阿语输出阿拉伯-印度数字「ديسمبر ٢٠٢٦」；而日期格用 `${day.day}`（data_overview_page.dart:389）与 detail 用 AppDateUtils._localized（core/utils/date_utils.dart:29-33 已 `useNativeDigits = false`），得到西文数字 6..19 / 68.5 kg / 5 / 5。",
+   "reason": "截图 24_overview_ar.png 实看：同一张日历卡里月标题「ديسمبر ٢٠٢٦」是 ٢٠٢٦，星期与日期格 6,7,...19 是西文数字，下方详情「68.5 kg」也是西文；源码确认只有 table_calendar 内部 header 这一处没走 AppDateUtils。注意工作区 date_utils.dart/number_format.dart（14:33 修改，晚于截图 12:26）已把 useNativeDigits=false 覆盖到其它格式，本条的剩余根因只在 table_calendar header。降为 P3：两套数字阿语读者都认，纯一致性瑕疵。",
+   "action": "在 data_overview_page.dart:264 的 `HeaderStyle(...)` 里加 `titleTextFormatter: (month, locale) => AppDateUtils.formatMonthYear(month)`（在 lib/core/utils/date_utils.dart 加一个走 `_localized('yMMMM')` 的 formatMonthYear，自动带 useNativeDigits=false），即可让月标题与其余界面统一西文数字；无需改其它页面（若产品想整体用阿拉伯-印度数字则与之相反，但目前 date_utils 注释已明确统一西文）。",
+   "effort": "S",
+   "risk": "table_calendar 的 HeaderStyle.titleTextFormatter 签名在不同版本略有差异（当前为 (DateTime, dynamic locale) => String），升级依赖时注意；早前工作区已有 useNativeDigits 修复，先 rebase/对照再改避免重复。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-07",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "lib/l10n/app_de.arb:64 `homeWeekSome: \"Diese Woche {count} Tage erfasst\"` 为单模板（app_en.arb:134 是 plural），count=1 输出「1 Tage」；:580 `exerciseLogShort: \"Log\"` 直接沿用英文（其余语言多为本地化短词）。同文件 :370 chartsBasedOnDays、:375 chartsControlRateDays 同样缺 plural。",
+   "reason": "源码确认；截图 27_home_de.png 显示首页周卡「Diese Woche 1 Tage erfasst」与运动行按钮「Log」。单复数错误属实但影响小，且与 a11y-05 是同一种 ARB 退化（非英文 ARB 丢 ICU plural），可合批修。降为 P3：德语用户仍可读，属翻译质量而非功能缺陷。",
+   "action": "app_de.arb:64 改为 `\"homeWeekSome\": \"{count, plural, =1{Diese Woche {count} Tag erfasst} other{Diese Woche {count} Tage erfasst}}\"`；:580 `exerciseLogShort` 改为 `\"Eintragen\"`（比 Erfassen 更地道且同长度）；顺带给 :370/:375 补 plural；app_de.arb:183 exerciseCheckIn \"Sport-Check-in\" 可改 \"Sport eintragen\"（见 a11y-11）。改完跑 flutter gen-l10n。",
+   "effort": "S",
+   "risk": "「Eintragen」在 1.0× 胶囊里宽度与「Log」相近，但 2.0× 窄屏需确认 _IconPill 不溢出（当前无 FittedBox，Text maxLines 1 无 ellipsis，长词可能溢出，可顺手加上）。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-08",
+   "verdict": "confirmed_needs_rework",
+   "severity": "P3",
+   "root_cause": "次级文字字号确实偏小且散落硬编码：data_stats_card.dart:222-233 周几标签 fontSize 10 + FittedBox(scaleDown) + inkTertiary；today_records_summary.dart:674/694/708 香草副标题/进度/成熟提示 fontSize 10；glow_tokens.dart:128-148 GlowText.caption=12sp、label=11sp；weight_overview_card.dart:408-414 「Last record」用 theme bodySmall（Material 默认 12sp）。但问候语实为 13sp（home_page.dart:393-400），周几卡实际是 10sp 而非 11–12sp，报告描述的层级不完全准确。",
+   "reason": "源码+截图（09_home_full.png、10_home_dark_1x.png）确认存在 10sp 的周几与香草副标题等低于 Material 12sp 下限的字号；但「全部 caption/label 提到 13–14sp」会改动整套设计 token 和所有密集行布局，属产品设计决策且成本大，原建议不现实。系统字体缩放（1.0→2.0）已可用，真正该修的是 10sp 离群值与 FittedBox 在大字号下反而缩小文字的问题。降为 P3（主观可读性偏好，非阻塞）。",
+   "action": "缩小版方案：(1) data_stats_card.dart:228 周几 fontSize 10→12（或直接用 GlowText.caption），并去掉该处 FittedBox scaleDown（大字号下允许缩小交给整行 Expanded，或改 maxLines 1 + TextOverflow ellipsis），颜色从 inkTertiary 改 inkSecondary；(2) today_records_summary.dart:674/694/708 三处 fontSize 10→11/12（统一用 gt.label/caption）；(3) 暂不整体改 glow_tokens.dart 的 caption(12)/label(11)（13–14sp 会撑高所有行、需设计走查）；(4) 若要照顾低视力，在 README/设置说明里提示用户开启系统大字号即可。",
+   "effort": "S",
+   "risk": "周几 7 列在窄屏 + 德语 Mo/Di/Mi 或阿语单字母缩写（date_utils 已改 EEEEE）下 12sp 可能放不下，需在 320dp 窄屏复看；去掉 FittedBox 后 2.0× 下可能换行加高周卡。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-09",
+   "verdict": "confirmed_needs_rework",
+   "severity": "P3",
+   "root_cause": "settings_page.dart:790-859 _showLanguageDialog 已是 AlertDialog + SizedBox(height: min(屏高*0.62, 屏高-200)) + ListView(padding bottom 56 + 末尾 SizedBox 40)。2.0× 时 content 高 1488px，可容纳约 8.5 行语言项，最后一行 Français 在初始滚动位只露出上半截，属普通滚动列表的「半行截断」表现，并非布局 bug；无显式滚动条/fade。",
+   "reason": "对 17_language_dialog_2x.png 做像素行扫描：对话框中各行文字簇高约 59–60px，最后一行文字簇（y 1971–2018）只有 47px，且对话框底边在 y≈2051，确认最后一项被列表视口切掉下半部分（与报告一致）；18_..._scrolled.png 滚动后首项被顶边切（滚动列表正常行为）。「用户不知道还能滚」被夸大：半露出的一行本身就是滚动线索；原建议改成 isScrollControlled 底部弹层属于重做 UI，收益不抵成本。降为 P3。",
+   "action": "保留现有 AlertDialog/ListView，不换底部 sheet；小改：(1) settings_page.dart:837 的 ListView 给一个 ScrollController 并外包 `Scrollbar(controller: ..., thumbVisibility: true)`（或 `RawScrollbar`），2.0× 下让用户看到可滚动；(2) 或把 content 高度按「整行数」向下取整（用 `_LanguageOption` 实测行高≈76dp×textScale），让首屏末尾不出现半行——两者选一即可；(3) 可选：给 ListView 加 `physics: ClampingScrollPhysics()` 保持 Android 默认滚动条/边缘发光提示。",
+   "effort": "S",
+   "risk": "加 Scrollbar 需要在 StatefulWidget 中创建并 dispose ScrollController（settings_page 已是 ConsumerStatefulWidget）；thumbVisibility 在 1.0× 下会一直显示滚动条，需确认不影响深色/浅色观感；改高度计算时勿用写死比例（注释里已记录过 M-3 被切问题）。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-10",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "lib/core/utils/weight_unit.dart:13 `String get symbol => this == WeightUnit.kg ? 'kg' : 'lb';` 硬编码、不看语言；全 App 展示都走 `unit.symbol`（weight_unit.dart:46-52 format/formatSignedDelta、weight_page.dart、charts weight_trend_chart.dart:329/603、weight_overview_card.dart:374/471、settings_page.dart:542/1074/1191-1193/1239/1337、glow_record_sheet.dart:1925、quick_capture_helper.dart:621、share_card.dart:268/640、export_service.dart:997）。而 app_ar.arb 里大批文案写的是「كغ」：:82-84 weightAvgKg 等、:92 weightDeleteBody、:107 weightInputLabel、:278 settingsWeightGoalTarget等约 12 处。",
+   "reason": "源码确认阿语界面两套单位符号并存（展示层 kg，ARB 句子层 كغ），截图 20_home_ar.png/22_charts_ar.png/24_overview_ar.png/19_settings_ar_2x.png 显示 kg。same-screen 也有混用（settingsWeightGoalTargetUnit 把 unit.symbol=kg 拼进「الهدف {target} {unit}」= «الهدف 62 kg» 而 description 文案是 كغ）。纯一致性问题，维持 P3。",
+   "action": "在 weight_unit.dart 增加本地化入口，例如 `String symbolFor(AppLocalizations l10n) => this == WeightUnit.kg ? l10n.weightUnitKg : l10n.weightUnitLb;`（app_en/de/zh… 新增 key weightUnitKg=\"kg\"、weightUnitLb=\"lb\"，app_ar.arb 加 `\"weightUnitKg\": \"كغ\"`, `\"weightUnitLb\": \"رطل\"`），`symbol` getter 保留给存储/导出文件名等非 UI 场景；把上列 UI 调用点改为 `unit.symbolFor(context.l10n)`；weight_unit.dart 内 format()/formatSignedDelta() 因无 BuildContext 可读 `AppLocales.current.weightUnitKg`（与 AppNumberFormat 同模式）。注意 test/bidi_numbers_test.dart:109-116 只断言 lb 格式，改 ar 不影响。",
+   "effort": "M",
+   "risk": "涉及约 17 个调用点；change 后阿语「68.5 كغ」在 bidi 下需继续用 ltrNumber 包裹避免重排（weight_unit.format 已包）；lb 的阿语译名需母语确认。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-11",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "lib/l10n/app_de.arb 的若干德语条目：:51 homeGreetingNoon=\"Guten Mittag\"（非地道）、:474 plantChooseTitle=\"Wähle ein Fensterbank-Kraut\"、:472 plantSectionLabel=\"Fensterbank-Kräutergarten\"、:488 plantHerbarium=\"Herbarium\"（德语指干燥植物标本集）、:183 exerciseCheckIn=\"Sport-Check-in\"。",
+   "reason": "源码逐条核对截图 27_home_de.png 里显示的德语文本与 ARB 一致；是否「机翻感」属主观评审，但「Guten Mittag」确实不是常用德语问候、「Fensterbank-Kraut」生造词、「Sport-Check-in」是英语残留（a11y-07 也点了 Log）。不影响理解，P3 维持。",
+   "action": "app_de.arb 定点修改：:51 homeGreetingNoon→\"Guten Tag\"（与 :52 afternoon 同词可接受，或 \"Mahlzeit\" 仅限午间但对低龄/正式用户偏随意，建议 Guten Tag）；:474 plantChooseTitle→\"Wähle ein Kraut für die Fensterbank\"（或 \"Wähle ein Küchenkraut\"）; :472 plantSectionLabel→\"Kräutergarten\"; :488 plantHerbarium→\"Kräutersammlung\" 并同步派生串（:489 plantHerbariumSummary 的 \"Beleg/Belege\"、:502 overviewHerbariumView→\"Kräutersammlung-Ansicht\"、:482 plantMatureHint \"Bereit für dein Herbarium\"、:553）；:183 exerciseCheckIn→\"Sport eintragen\"（:139 recordExerciseCaptureSub 里的 Sport-Check-in 一并改）。建议交德语母语者终校。",
+   "effort": "S",
+   "risk": "plantHerbarium 有多个派生文案（summary/empty/hint/share），只改主词会造成句内不一致，须成组替换；长词（Kräutersammlung）需确认首页香草行与分享卡不溢出。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-12",
+   "verdict": "duplicate",
+   "duplicate_of": "designer-07",
+   "severity": "P3",
+   "root_cause": "两处：(1) 半角句点是代码拼语义标签时加的——today_records_summary.dart:628-632 `'${_gardenTitle(...)}. ${l10n.plantChooseSubtitle}'`，不在 ARB 文案里（app_zh.arb:474-475 标题/副标题本身无句点）；(2) 「00:00 (次日凌晨)达成率」= core/providers/habit_targets_provider.dart:21-33 formatSleepTargetTime 返回「00:00 (次日凌晨)」，再被 achievement_rate_chart.dart:67 用 app_zh.arb:367 chartsAchievementRate=\"{target}达成率\" 直接拼接。",
+   "reason": "源码确认：中文 app_zh.arb 里 plantChooseTitle/Subtitle 本身无半角句点，报告看到的「香草. 长成后」来自 talkback/语义标签字符串拼接（第 628 行），视觉文案不含该句点——这点与 designer-07 的①「半角句号接中文」是同一现象的同源误读；「次日凌晨」用词与括号格式由 designer-07 ③、newbie-02、designer-11 覆盖；达成率标题粘连属 designer-11（建议标题与「早睡」统一）的一部分。按去重规则标 duplicate，保留 designer-07（涵盖最全），并在 notes 提示 achievement-rate 粘连也见 designer-11。",
+   "action": "若最终采纳 designer-07 的统一中文文案：把 today_records_summary.dart:632 的 `'. '` 分隔符按语言改为「，」/「.」以外的本地分句（或新增 ARB key gardenTitleWithSubtitle 模板），并在 formatSleepTargetTime 里用全角括号或改「前一天 24:00 前」+ chartsAchievementRate 模板加空格/换行（如 zh \"{target} 达成率\" 或标题改「早睡达成率」）。",
+   "effort": "S",
+   "risk": "改 formatSleepTargetTime 会同时影响首页睡眠行 hint、记录面板与图表共用的目标文案，需同步改 app_zh/app_ar/app_en 的 chartsAchievementRate 模板并重跑 gen-l10n。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-13",
+   "verdict": "invalid",
+   "severity": "P3",
+   "root_cause": "GlowThumbBar 并非悬浮 overlay：settings_page.dart:275-276、charts_page.dart:119-120、data_overview_page.dart:80 都放在 `Scaffold.bottomNavigationBar`（glow_thumb_bar.dart:36-62 是不透明 Container），占据独立底部空间，body 在其上方结束；settings ListView 还加了 `bottom: 96 + safeArea`（settings_page.dart:283-288）。achievement_rate_chart.dart:36-37 SingleChildScrollView padding only 16。",
+   "reason": "源码确认是占位式底栏而非覆盖层；截图 15_settings_2x.png / 16_settings_2x_scrolled.png / 30_charts_achieve_zh.png 里内容是在底部栏上边界被视口裁切（滚动可达），返回圆钮位于栏内不与内容重叠；所谓「压在卡片右下」是视觉相邻造成的误读。「图表页保证最后一张卡完整可见再滚动」是滚动内容正常状态，非缺陷。",
+   "action": "",
+   "effort": "S",
+   "risk": "无需改动。若想更保守，可把 achievement_rate_chart.dart:37 padding 改为 `EdgeInsets.fromLTRB(16,16,16,24)` 增加一点末尾呼吸空间即可（可选，非必须）。",
+   "verified_by": "multiple"
+  },
+  {
+   "id": "a11y-14",
+   "verdict": "confirmed_needs_rework",
+   "severity": "P3",
+   "root_cause": "lib/core/theme/glow_tokens.dart:27-29 注释自认 inkTertiary #7A7068 对 sunken #F7F2EE 只有 4.35:1；实际把 inkTertiary 用在 sunken/sunkener 底上的地方包括 today_records_summary.dart:895/939（_ToggleChip 未选中态在 c.sunken 底容器上）与 habit_history_grid.dart:122-123（sunkener 底，4.53:1 刚好过线）。GlowColors.weight #C98E5C 对白 2.8:1 只用于圆环/图标装饰（weight_overview_card 的激活文字用 weightText #9A5F2A 对 weightSoft 4.63:1 合格）。",
+   "reason": "用 WCAG 公式复算：inkTertiary #7A7068 / sunken #F7F2EE = 4.35（与报告一致，低于 AA 4.5）。但报告给的替代方案「sunken 上用 inkSecondary #717171（≈4.6:1）」算出来是 4.39:1，同样不达标——原建议颜色选错了。正确做法是加深 inkTertiary：实测 #6E655D 对 sunken = 5.13、对白 5.70、对 canvas 5.53，全部过 AA。",
+   "action": "只改 lib/core/theme/glow_tokens.dart:29 `inkTertiary = Color(0xFF6E655D)`（同步更新 :27-28 注释里的对比度数字），即一次性修好 sunken/sunkener/白底所有使用点，无需逐处换色；不要用 inkSecondary #717171 替代（实测 4.39 仍不达标）。weight #C98E5C 保持仅装饰用途不动（检查是否仍有把它当小字文字色的地方，如有改成 weightText）。",
+   "effort": "S",
+   "risk": "三级文字整体略变深，视觉层级差距缩小一点，需截图看浅色首页/设置是否仍能区分主次；深色主题 inkTertiary #9A9A9A 是独立值不受影响；目前 test/ 未发现硬编码该色值或色值快照。",
+   "verified_by": "code"
+  },
+  {
+   "id": "a11y-15",
+   "verdict": "confirmed",
+   "severity": "P3",
+   "root_cause": "lib/features/quick_record/presentation/quick_capture_helper.dart:610-624 showWeightNumericInputDialog 的 TextField `InputDecoration` 只有 `suffixText: unit.symbol`、无 labelText/hintText；标题 `Text(l10n.moduleWeight)`（:612）在 AlertDialog title 里是独立节点，未与输入框关联。App 里已有现成 ARB key `weightInputLabel`（app_en.arb:270 \"Weight (kg)\"/app_zh.arb:107 \"体重 (kg)\"）但全仓未被使用。",
+   "reason": "设备复现（记录面板→体重→点 61.0 kg, 修改体重）：dump 为 [00] ~体重 609x84、[01] 61.0 609x137、[02] ~kg 48x63，输入框节点只有数字、无名称，单位是单独节点；TalkBack 聚焦只念「61.0，编辑框」。该对话框同时被首页就地步进条调用（today_records_summary.dart:1066），改一处两处生效。",
+   "action": "在 quick_capture_helper.dart:620-623 InputDecoration 增加可访问名称：优先用已有的 `labelText: l10n.weightInputLabel`（或若觉得括号冗余，新增/复用 `labelText: l10n.moduleWeight`，并保留 `suffixText: unit.symbol`）；Material 会把 label 与输入内容一起节点化，读屏念「体重 (kg)，61.0，编辑框」。若不想视觉加浮标签，可给 TextField 外包 `Semantics(label: l10n.moduleWeight, textField: true, child: ...)` 并 `mergeSemantics` 合并 suffix——但推荐 labelText 方案（标准 Material，且 ARB key 已存在）。",
+   "effort": "S",
+   "risk": "加 labelText 后对话框内容高度会增加约一行（2.0× 下更明显），需确认 dialog 不会溢出；ARB 里 weightInputLabel 固定写 kg，如果用户用 lb 单位需改成按 unit 动态提示或只写「体重」避免单位打架。",
+   "verified_by": "multiple"
+  }
+ ],
+ "duplicates": [
+  {
+   "ids": [
+    "a11y-04",
+    "newbie-22"
+   ],
+   "keep": "newbie-22",
+   "reason": "同一记录面板遮罩 scrimLabel「纱罩 / تمويه」与两个同名「关闭」节点；newbie-22 有中英文对照，保留它，a11y-04 的根因/落地（barrierLabel + 主题 showDragHandle）并入该条。"
+  },
+  {
+   "ids": [
+    "a11y-12",
+    "designer-07"
+   ],
+   "keep": "designer-07",
+   "reason": "中文半角句点/「次日凌晨」/括号与达成率标题粘连同源；designer-07 覆盖最广（另含纱罩、页签语义），保留 designer-07。"
+  },
+  {
+   "ids": [
+    "a11y-12",
+    "designer-11"
+   ],
+   "keep": "designer-11",
+   "reason": "a11y-12 的「00:00 (次日凌晨)达成率」子项亦在 designer-11（建议该处统一为「早睡」+ 标题与数值分行）中提出；若修 designer-11 即可覆盖。"
+  },
+  {
+   "ids": [
+    "a11y-05",
+    "a11y-07"
+   ],
+   "keep": "a11y-05",
+   "reason": "不同语言但同一根因（非英文 ARB 丢掉 app_en.arb 的 ICU plural）；a11y-05 为 P2，a11y-07 的德语 homeWeekSome 与 exerciseLogShort 作为同批 ARB 修复项处理。"
+  }
+ ],
+ "notes": "1) 根因合并：a11y-05 与 a11y-07 都是「非英文 ARB 把英文源里的 ICU plural 退化成了单模板」——app_ar.arb 16 个 {count} key、app_de.arb 13 个（homeWeekSome/chartsBasedOnDays/chartsControlRateDays 等）无 plural；另外 app_en.arb:780 chartsControlRateDays 本身也缺 plural。建议一次性修 + 在 ARB 校验脚本加一条 lint（en 有 plural 的 key，其它语言不得丢 plural；{count} 必须包在 plural 里）。\n2) a11y-01 的根因在 GlowPressable（glow_pressable.dart:91-101）一处，修 Semantics(excludeSemantics: true) 可同时消掉首页/底部主按钮/记录面板全部成对节点（本报告实测的 6 组都源于此）。改前请抽查 71 处调用里有没有「带 semanticLabel 的 GlowPressable 内嵌可交互子控件」的情况，必要时做成可选参数。\n3) 度量陷阱：uiautomator 的 bounds 会被视口/底部栏裁切，部分可见节点会报出虚矮的高度——a11y-02 就是据此误判 2.0× 下按钮被压扁（设备 2.0× 实测按钮 294x126 / 116x115，反而更大，工作区 today_records_summary.dart 已有 isLargeText 换行分支）。同理 a11y-03 我只采用完整可见节点的尺寸。\n4) 工作区有晚于截图（12:21–12:26）的未提交改动：lib/core/utils/date_utils.dart（14:33 前，所有 DateFormat 已 useNativeDigits=false）、lib/core/utils/number_format.dart、lib/l10n/app_ar.arb（14:34，plantChangeConfirm 已改 plural）——a11y-06 只剩 table_calendar header 未走 AppDateUtils；修 a11y-05 前先确认没有别人同时在改 app_ar.arb。\n5) a11y-04 的两个根因都不在业务 ARB：遮罩标签是 Flutter 默认 MaterialLocalizations.scrimLabel（bottom_sheet.dart:1320），顶部那个「关闭」节点来自 app_theme.dart 的 bottomSheetTheme.showDragHandle: true（Flutter _DragHandle 的 label=modalBarrierDismissLabel）；项目里已有自绘 _buildGrabber，建议直接关掉主题 drag handle，否则即使传了 barrierLabel 仍有两个「关闭」。\n6) a11y-13 不成立：GlowThumbBar 是三页 Scaffold.bottomNavigationBar 的占位底栏（settings 还有 96px 底部 padding），不是 overlay。\n7) a11y-14 的替代色算错了：inkSecondary #717171 对 sunken #F7F2EE 只有 4.39:1（不是 4.6）；应把 inkTertiary 改为 #6E655D（5.13）。\n8) a11y-15 可直接复用已存在但未使用的 ARB key weightInputLabel（app_en.arb:270）。\n9) device 操作说明：本次仅做了 1.0×/2.0× 首页、记录面板、体重输入弹窗与 fontscale 复位的实机验证，fontscale 已还原 1.0（工具输出 font_scale = 1.0）；设备锁已释放（结束时发现锁已转给 review_busy，且前一轮 key back 已退到桌面）。"
+}

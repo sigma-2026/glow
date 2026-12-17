@@ -1,0 +1,251 @@
+{
+ "group": "fitness",
+ "items": [
+  {
+   "severity": "P1",
+   "title": "「天」维度指标只有 Yes/No，减重目标 62 天倒计时却没有任何\"按计划推进\"的速度反馈",
+   "body": "- 位置：Settings → Sleep goal / Water goal；首页 Weight goal 卡片；Charts → Goal progress\n- 现象：体重目标设 72.0 kg、期限 2027-02-17 后，首页目标区只显示当前 78.6 / 目标 72.0 / 还差 6.6 kg + \"62 days left\"，没有\"每周需减多少\"\"按当前速度预计何时达成\"；而\"目标进度\"里的睡眠是 \"00:00 (after midnight) completion rate\"、饮水是 \"1 L completion rate\"，全靠 Yes/No 二元打卡（首页 \"Sleep: Yes / No\"、\"Water: Yes / No\"），我作为健身用户没法记 2.5 L 水、7 小时睡眠、体脂率——这对减重闭环是核心缺口。记录全部 5 项后 Goal progress 5 个环全部 100.0%，但那是\"1 天记录的 100%\"，不是\"目标达成\"。\n- 复现：Settings 设 Weight goal=72 kg + 日期 → 回首页滚到 Weight goal 卡片（只有 3 个数字 + 进度条）→ Charts → Goal progress 观察睡眠/饮水标题为 binary completion rate。\n- 建议：① 目标卡片加\"速度/预计达成\"一行：如 \"−1.3 kg to go · 需每周 −0.9 kg 可按时达成 / 按近 7 天速度将晚到 X 天\"，并用 In-range 绿/黄/红状态区分\"在轨/落后/已达成\"；② 睡眠/饮水允许记数值（小时/毫升，目标可调），进度环按\"达成目标天数/记录天数\"而非 Yes/No；③ 在 Weight 页图表上画目标线（目前 72.0 只藏在 chip 里，Y 轴 78.5–80.5 看不到目标，见图 16/17）。\n- 证据：`.screenshots/e2e/fitness/03_weight_goal_dialog.png`、`10_home_after_weight.png`、`21_fasting_active_home.png`、`27_goal_progress_data.png`",
+   "id": "fitness-01",
+   "role": "fitness"
+  },
+  {
+   "severity": "P1",
+   "title": "首页断食卡片标题被截断成 \"Eating win...\"，\"in 6h 40m\" 与 \"Starts at 20:00\" 两个时间概念容易混淆",
+   "body": "- 位置：首页 FastingHomeCard（断食开启、进食窗口期）\n- 现象：dump 原文 `15, Eating window, Starts at 20:00 · in 6h 49m | 16:8 | Eating window | 12:00–20:00 | Starts at 20:00 · in 6h 49m`；截图里标题被裁成 \"Eating win...\"（07 图 15% 环 + \"Eating win...\"），副标题 \"Starts at 20:00 · in 6h 40m\"。看三个时间（13:19–20:00、20:00、in 6h 40m）才知道 13:19 是\"窗口已从 13:19 开始\"（我 13:19 记早餐自动打断了断食）。对第一次用的人，\"12:00–20:00\" 和 \"20:00 开始断食\" 同时出现，且没有\"距离开启断食还有 6h40m\"与\"当前可进食到 20:00\"的明确区分。断食进行中卡片是 `0, Fasting, 0m elapsed · 15h 59m to go | 16:8 | Fasting | 13:18–05:18`——13:18 开始、05:18 结束，但这个\"结束时间\"是 16h 后的，与设置里 \"Fast ends Next day 12:00\" 不一样（因为我提前手动 Start fast 了），卡片上看不出\"这次断食目标是从你点开始算 16 小时\"还是\"到次日 12:00\"。\n- 复现：Settings 开 16:8（默认 20:00–12:00）→ 回首页看断食卡片标题截断 → 点 Start fast → 看进行中卡片 13:18–05:18 / 0m elapsed · 15h 59m to go。\n- 建议：① 把状态词放在最前，如 \"Eating window · ends in 6h 40m\"（用倒计时而不是 \"Starts at 20:00 · in 6h 49m\" 两个时间点），标题不换行不截断（缩成 \"Eating\" 或放到副标题）；② 进行中卡片给进度环 0%→100% 更明显（现在环里是 \"0\" 与 \"15%\"，进制不统一），并说明 \"until 05:18\" 是\"满 16 小时后的目标时间\"；③ 手动 Start fast 与计划窗口的关系给一句提示（\"手动开始，目标 16h，预计 05:18 结束；也会在 12:00 计划结束时自动结算\"）。\n- 证据：`.screenshots/e2e/fitness/07_home_fasting_card.png`、`21_fasting_active_home.png`、`26_home_after_logs.png`",
+   "id": "fitness-02",
+   "role": "fitness"
+  },
+  {
+   "severity": "P2",
+   "title": "两张体重趋势图都看不到「目标 72.0 kg」在哪，且 Weight 页与 Charts 页同一份数据画法/标签不一致",
+   "body": "- 位置：Weight 页趋势卡（16/17 图）与 Charts → Weight trend（18/44 图）\n- 现象：设了目标 72.0 kg 后，两处趋势图的 Y 轴都只围绕数据本身自适应（3 条记录时 78.5–80.5 kg），完全没有目标线或任何\"离目标还差多少\"的可视提示——\"目标 72.0 kg\" 只在左上角一个小 chip 里（17 图里这个绿色小 chip 几乎贴到 \"7D\" 按钮）。同一份数据两处画法不同：Weight 页是平滑贝塞尔曲线 + 渐变填充（16/17 图，3 个点被连成 S 形曲线，视觉上像\"连续变化\"，但实际只有 3 次称重、中间是插值），Charts 页是直线折线（18/44 图）；Y 轴刻度 Weight 页给 78.5/80.5 两端、Charts 页给 78.5/79.0/79.5/80.0/80.5 五档。同一天在 Weight 页 X 轴标 \"Today\"、在 Charts 页标 \"Dec 17\"。此外 Charts 的 90D 范围在 Weight 页不存在（只有 7D/30D/All），范围选项集合两处不一致。\n- 复现：补录 12-13、12-15 体重 → Weight 页看趋势卡 → 返回点 Charts → Weight trend 看同一组三点。\n- 建议：① 两张图都画一条虚线目标线 + \"Goal 72.0 kg\" 标注（目标超出当前 Y 范围时把范围扩到包含目标，或在底部贴边标注 \"Goal 72.0 · 还差 6.6 kg\"）；② 两处共用同一个图表组件（折线即可，或保留平滑但标明是拟合；Y 轴刻度策略一致），X 轴标签统一为日期（\"Today\" 可保留但两处一致）；③ 范围选项统一为 7D/30D/90D/All；④ 顺便修掉顶部 \"All time\" + \"Goal 72.0 kg\" + \"7D/30D/All\" 三段挤在一行——17 图里 \"Goal 72.0 kg\" 胶囊与 \"7D\" 之间几乎没有间距，窄屏/大字号会更挤。\n- 证据：`.screenshots/e2e/fitness/16_weight_page_3entries.png`、`17_weight_page_all.png`、`18_charts_top.png`、`44_charts_7d.png`",
+   "id": "fitness-03",
+   "role": "fitness"
+  },
+  {
+   "severity": "P2",
+   "title": "点 \"Workout check-in\" 没有任何输入步骤就直接落库一条无内容运动记录，卡片上只有标题+大片空白相册区",
+   "body": "- 位置：记录面板 → Exercise → Workout check-in〔36–37〕、Exercise 页〔38、40〕\n- 现象：我在记录面板点 \"Workout check-in\" 后没有出现任何输入框/提交步骤，面板直接关闭回到首页，Meals/Exercise 行变成 \"Exercise | 2 items · with photo\"。Overview 当日详情 \"Exercise: 2 times\"，进入 Exercise 页后两张卡都叫 \"Workout check-in\"：一条 1:23 PM 带三点菜单，一条 1:19 PM 无照片却占着约 683px 高的空白卡区（40 图），两条在没加 note 前完全无法区分、也没有任何运动类型/时长/强度信息。Edit note 可以补文字（我补了 \"Morning run 5K, 32min\"），但流程是\"先无内容落库、再去三点菜单补\"，且补完笔记只是附在标题 \"Workout check-in\" 下的一行小字。\n- 复现：记录面板 + → Exercise → Workout check-in（不输入任何内容）→ 回首页 → Overview → 点 Exercise「2 times」→ 看到两条无区分的 check-in，其中一条是空白卡。\n- 建议：① \"Workout check-in\" 改为先弹轻量输入（快捷 chip：跑步/力量/瑜伽/走路 + 时长），或至少要求一句备注才保存；② 卡片标题用用户填的内容/类型图标，而不是千篇一律的 \"Workout check-in\"；③ 文字 check-in 不要保留空白照片区域；④ 同日多条运动合并为一张卡或显示总时长。\n- 证据：`.screenshots/e2e/fitness/36_record_panel_exercise.png`、`37_exercise_text_dialog.png`、`38_overview_two_exercise.png`、`40_exercise_detail.png`、`43_exercise_with_note.png`",
+   "id": "fitness-04",
+   "role": "fitness"
+  },
+  {
+   "severity": "P2",
+   "title": "断食快速结束时进度显示 \"0 days reached\"、无任何解释——「断食达标」没进 Goal progress 的达标率体系",
+   "body": "- 位置：Charts → Goal progress 底部 \"Intermittent Fasting · 30 days\" 卡片〔28〕\n- 现象：13:18 点 Start fast，13:19 拍 Breakfast 触发 \"Logged Breakfast · fast ended\"（见上一条）。之后 Charts → Goal progress 的断食卡显示 `0, Intermittent Fasting · 30 days | 0 days reached`，没有任何\"不足 1 小时的断食不计入\"之类的说明（代码里 endFastNow 仅在 elapsed ≥ 60 分钟时记历史，属设计而非崩溃）；同时断食这一项只有一张文字小卡，没有与其它 4 项相同的环形百分比，也不在\"Goal completion\"总览里，对把断食当核心达标维度的用户来说\"我开始了、结束了，进度却是 0\"很不解。\n- 复现：Settings 开断食 → 首页 Start fast → 立刻拍一餐（非饮料）→ Charts → Goal progress 滚到底看 \"0 days reached\"。\n- 建议：① 断食卡做成与其它 4 项同样的环（\"达成天数 / 记录天数\"），并注明\"断食满 X 小时才算达成\"；② 不足 60 分钟的断食也给反馈（\"本次 1 分钟，未达 16h 目标，不计入达成天数\"），而不是静默不记；③ 把\"断食达标\"纳入 30 天总览。\n- 证据：`.screenshots/e2e/fitness/21_fasting_active_home.png`、`23_after_photo_meal.png`、`28_goal_progress_bottom.png`",
+   "id": "fitness-05",
+   "role": "fitness"
+  },
+  {
+   "severity": "P2",
+   "title": "进食窗口期一拍餐就\"自动结束断食\"，snackbar 只说 \"Logged Breakfast · fast ended\"，没有 Undo 断食、也没有解释哪条规则触发",
+   "body": "- 位置：首页 拍照记餐后的 snackbar〔23〕\n- 现象：snackbar 快捷键只有 \"Change meal\" 和 \"Undo\"（Undo 撤的是这餐，不是断食），同时断食卡片从 \"Fasting 13:18–05:18 · 0m elapsed\" 变成 \"Eating window · 13:19–20:00 · Starts at 20:00 · in 6h 40m\"。我刚点 Start fast 又改了主意，是自动帮我结束的，但 snackbar 没说\"非饮料餐食会自动结束当前断食\"；如果用户是误点/误选餐别（如把饮料拍成 Snack），想回到断食态只能重新 Start fast（本次就会以 1 分钟被丢弃）。\n- 复现：Start fast → 进食窗口期拍一餐 → 看 snackbar 与断食卡片变化。\n- 建议：① snackbar 文案补充规则：\"Logged Breakfast · ended your fast (meals end fasting)\"，提供 \"Keep fasting\" 撤销动作；② 断食进行中拍非饮料餐前先弹确认（\"End fast now? / Log as eating-window meal\"）；③ 饮料拍照不结束断食的规则也应在卡片/设置里说明。\n- 证据：`.screenshots/e2e/fitness/23_after_photo_meal.png`、`26_home_after_logs.png`",
+   "id": "fitness-06",
+   "role": "fitness"
+  },
+  {
+   "severity": "P2",
+   "title": "Name 编辑：点字段后光标停在文本中段、删除从中间挖字，直接输入把 \"Leo\" 变成 \"LeoFriend\"",
+   "body": "- 位置：Settings → Profile → Name 弹窗\n- 现象：默认值 \"Healthy Friend\"；点字段后连按 3 次删除得到 \"HealtFriend\"（光标在文本中段而非末尾或全选），再删 12 次剩 \"Friend\"，此时输入 \"Leo\" 得到 \"LeoFriend\"，保存提示 \"Name saved\"，设置行显示 \"Name | LeoFriend\"。第一次使用的人想整体替换名字很容易存错，且保存后 toast 不回显最终名字。\n- 复现：Settings → 点 Name → 直接键入新名字 → Save。\n- 建议：进入编辑时全选已有文本（或光标置末），并加清空按钮（×）；保存后 toast 显示最终名字（\"Saved: Leo\"）。\n- 证据：`.screenshots/e2e/fitness/02_settings_top.png`（dump 文本）",
+   "id": "fitness-07",
+   "role": "fitness"
+  },
+  {
+   "severity": "P2",
+   "title": "首页 Weight 卡片目标区右上角的胶囊标签几乎读不出字（浅粉底 + 浅珊瑚字），只剩一个空的粉色药丸",
+   "body": "- 位置：首页 WeightOverviewCard 目标区右上角 `_goalChip`（\"62 days left\"）\n- 现象：深色主题下截到该胶囊区域 16513 个像素里 11484 个是底色 (255,179,177)（亮粉），文字用主色浅珊瑚（对比度极低），在 11 图和 21 图里肉眼只看到一条实心粉色圆角条，读不出 \"62 days left\"；而 `$U dump` 的无障碍文本里有 \"62 days left\"，说明字存在但不可见。同一个 `_goalChip` 的绿/红状态色（\"Achieved\"/\"Expired\"）在小字下也需复核。\n- 复现：设 Weight goal → 首页滚到 Weight 卡片 → 看 \"Weight goal\" 行右侧胶囊。\n- 建议：深色模式下胶囊用\"深色底 + 高对比彩色字\"或直接用浅色底+深色字，保证 12px 小字满足 4.5:1；顺带核对该组件在浅色/深色两种模式下三种状态（Days left / Achieved / Expired）的可读性。\n- 证据：`.screenshots/e2e/fitness/11_home_scrolled_goal.png`、`21_fasting_active_home.png`",
+   "id": "fitness-08",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "首次记录体重前 Adjust 的默认值是 60.0 kg，且没有\"上一次体重/常用范围\"提示",
+   "body": "- 位置：首页 Today's log → Weight → Adjust 内联步进\n- 现象：第一次点 Adjust 出现 `60.0 kg`；对 78 kg 的人要按 +0.5 三十多次（长按 1.5s 从 78.6 直接跳到 81.2，再回调），长按加速只有一档、松手即过冲。数值输入要\"点数字\"才知道可以敲键盘，界面上没有键盘/输入图标提示。好在 Log Weight 面板（从 Weight 页进入）有 −0.5/−0.1/+0.1/+0.5 快捷 chip，但首页 Adjust 面板没有这些。\n- 复现：全新用户首页点 Weight 行 Adjust。\n- 建议：首次记录默认用上一次（或 0.0 提示先输入）；步进根据当前值粗/细调节，长按松手不越过太多；在数字旁加\"tap to type\"小提示（或直接默认弹键盘）。\n- 证据：`.screenshots/e2e/fitness/08_weight_log_sheet.png`、`09_weight_edit_dialog.png`",
+   "id": "fitness-09",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "从记录面板补录历史日期时，体重自动回填\"最新体重\"而不是同级日期（提示文字说 \"the latest weight is filled in\"），语义可再明确",
+   "body": "- 位置：Log Weight 面板 → 日期选择 12-15 / 12-13\n- 现象：选择 12-15 后 `78.6 kg`（最新今天的值）被填入，下方小字 \"No entry for this day, so the latest weight is filled in. Adjust it freely.\"；我实际是 79.3，需要手动改。提示是英文且小字（dump 在 1806 位置，显示为一行 89px 高）。回填\"最近一次体重\"比回填 0.0 合理，但健身用户更可能\"比昨天涨/跌 0.2\"，建议给\"沿用今天 78.6 / 沿用上次 79.3\"或 ±0.1 快捷。\n- 复现：Weight 页 Log weight → 点日期选 12-15 → 看体重值与提示。\n- 建议：回填最近一次（按时间而非\"最新\"），提示本地化且突出为\"Used latest weight 78.6 kg — tap to change\"；把 −0.5/−0.1/+0.1/+0.5 快捷键的语义说明（是相对当前值）显式化。\n- 证据：`.screenshots/e2e/fitness/14_backfill_date_picker.png`、`13_log_weight_sheet.png`",
+   "id": "fitness-10",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "Charts → Weight trend 的 7D/30D/90D/All 切换后页面文本/图完全不变（Stats 仍是同一组），也没有范围说明",
+   "body": "- 位置：Charts → Weight trend 顶部 segment\n- 现象：先后点 7D、90D、All，`$U dump` 文本没有任何变化（`~Weight trend | 78.5 kg | ... | Dec 13 | Dec 15 | Dec 17` 与 Stats 行逐字相同），截图 18 与 19 大小逐字节相同（120360 bytes，仅状态栏时间不同）：标题下没有 \"Last 7 days\" 之类的范围副标题，Stats 的 Low/Avg/High/Change 也没注明是哪段范围；而 Weight 页同一数据有 \"7D −1.8 kg vs. first entry in range / Last 7 days\" 的说明。用户没法确认切换是否生效（我只有 3 个点都在 7 天内所以数据相同，但界面上没有任何\"已切到 90D / 区间内无更多数据\"的提示）。\n- 复现：Charts → Weight trend → 分别点 7D、90D、All 并对比 dump。\n- 建议：切换后在 \"Weight trend\" 标题旁或 Stats 标题显示当前范围（\"Last 7 days · 3 entries\"），并在无更多数据时提示 \"No data before Dec 13\"；选中的 segment 高亮更明显。\n- 证据：`.screenshots/e2e/fitness/18_charts_top.png`、`19_charts_7d.png`、`44_charts_7d.png`（三张 dump 文本一致、文件同为 120360/121341 bytes 量级、图面相同）",
+   "id": "fitness-11",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "Overview List view 里 12-15、12-13 只显示体重，但同一天 Sleep/Water 未记录的图标（空心）也画出来，看起来像\"记录过但未达成\"",
+   "body": "- 位置：Overview → List view 的 Dec 15 / Dec 13 卡片〔30〕\n- 现象：Dec 13/15 只有体重，但卡片上仍显示 \"Early sleep\" 月亮空心图标与 \"Water\" 水滴空心图标；日历视图里 12-15 的圆环也只显示体重标记，但详情区 \"Log this day\" 与 \"Weight: 79.3 kg\" 之间大量空白（34 图）。用户（我）会困惑：那两天我到底打卡了没有？空心图标在 Today 卡与 Dec 15 卡里的含义不同（Today 的睡眠/饮水是实心绿勾，Dec 15 空心是没记录）。\n- 复现：补录 12-15 体重 → Overview → List view → 看 Dec 15 卡片。\n- 建议：未记录项直接隐藏或显示灰色 \"Not logged\" 文案而非图标占位；卡片右侧加\"仅记录体重\"标签；详情区空白可放\"补记睡眠/饮水\"快捷入口。\n- 证据：`.screenshots/e2e/fitness/30_overview_list.png`、`34_overview_dec15.png`",
+   "id": "fitness-12",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "Goal progress 的达标率用\"有记录的天数\"作分母，表面 100% 会误导；记录前后切换有 \"29 other days not logged\"",
+   "body": "- 位置：Charts → Goal progress（睡眠/饮水环与 Snack/Beverage 卡）\n- 现象：空态（20 图）四个卡片都是 \"No records in these 30 days yet\"，但一旦今天打了 1 天卡，睡眠/饮水/零食/饮料全部 100.0%，副文案才写 \"Based on 1 day with records · 29 other days not logged · On track: 1 day\"；Snack/Beverage 是 \"Control rate across 1 recorded days\"。之后我在 12-13/12-15 只补录了体重，睡眠/饮水仍显示空态，但 Meal / Exercise 环变成 \"33.3% · Based on 3 days with records\"（3 天含只有体重的天），分母口径与睡眠/饮水（\"Based on 1 day with records\"=只有当天记了该项）不一致：一个按\"有任意记录的天\"、一个按\"有该项记录的天\"。同一页里 100% 与 33.3% 两个数字读者没法横向比较。\n- 复现：先看 Goal progress 空态，记录 1 天全部项后看 100%，再对比 \"Logging days\" 的 33.3%。\n- 建议：① 每个环显示双重信息 \"今天/目标天数\" 如 \"1 / 30 days · 3%\"，避免 100% 误导；② 统一分母口径并显示公式 tooltip（\"达标率 = 达标天数 ÷ 已记录天数\"）；③ 空态可给\"开始记录\"CTA。\n- 证据：`.screenshots/e2e/fitness/20_charts_goal_progress.png`、`27_goal_progress_data.png`、`28_goal_progress_bottom.png`",
+   "id": "fitness-13",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "Share 分享卡的默认文案 \"My health check-ins #Glow\" 与卡片内容（体重、达标率）不匹配，且无\"遮住体重\"以外的细粒度隐私控制",
+   "body": "- 位置：Share 页预览与系统分享面板〔31–32〕\n- 现象：Share 预览卡包含 78.6 kg 体重与 On track ×4、1 meal、1 time，顶部有 \"Hide weight / Hide notes\" 开关（好的），点击 Share 后系统面板显示 \"Sharing image\" + \"My health check-ins #Glow\"，Share 按钮文字也是 \"Share\"（重复）。健身用户分享\"减重打卡\"最想突出的是\"−1.8 kg / 62 days left / 目标 72 kg\"，分享卡首页只给体重数字，目标进度与趋势曲线没上卡。\n- 复现：Share → Today → Share → 看系统面板文字。\n- 建议：分享卡默认主题增加\"减重目标进度\"版式（当前/目标/已减/剩余天数+趋势线）；分享文案可定制并带入关键数字（\"−1.8 kg this week\"）；Hide weight 改为\"隐藏体重/隐藏饮食照片/隐藏备注\"。\n- 证据：`.screenshots/e2e/fitness/31_share_page.png`、`32_share_sheet.png`",
+   "id": "fitness-14",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "断食设置弹窗：时长联动是对的，但时间轴看不出哪段是断食/进食，\"跨天\"只靠 \"Next day 12:00\" 文字",
+   "body": "- 位置：Settings → Intermittent fasting 弹窗 / 时间滚轮〔04–06〕\n- 现象：弹窗里 4 个预设（12:12/14:10/16:8/18:6）+ 起止时间滚轮 + 24h 刻度条。我把 start 从 20:00 调到 21:00，底部立刻联动 \"15h fast · 9h eat\"（好）；但 16:8 被选中时 24h 刻度条（只有 00/06/12/18/24 五个数字）上看不出哪段是 fast 哪段 eat，也看不出\"20:00→次日 12:00\"跨越了整天；\"Next day\" 仅出现在 \"Fast ends: Next day 12:00\" 这几个字里。开启后首页卡片（07 图）显示 \"12:00–20:00\"（进食窗口），与设置里的 \"Fast starts 20:00 / Fast ends Next day 12:00\" 一个用窗口、一个用断食区间，对应关系要脑补。\n- 复现：Settings → Intermittent fasting → 点 16:8 → 点 Fast starts 滚轮改 21:00 → Done。\n- 建议：时间轴用主色填充 fast 区间并标 eat 区间，跨天用箭头/虚线跨越 24 处；首页卡片与设置统一用同一组词（都用 Eating window 12:00–20:00 或都用 Fast 20:00→12:00）。\n- 证据：`.screenshots/e2e/fitness/04_fasting_sheet.png`、`05_fasting_start_picker.png`、`06_fasting_on.png`",
+   "id": "fitness-15",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "拍照记餐/运动没有\"确认/类别\"反馈，直接回首页；两秒内的照片无法补备注，只能去详情页三点菜单",
+   "body": "- 位置：相机页 → Take a photo〔22–25〕；首页 snackbar〔23、25〕\n- 现象：拍完直接回首页，snackbar \"Logged Breakfast · fast ended\"（餐）/\"Logged Exercise\"（运动），没有缩略图/餐名/备注入口；运动照片无类型。之后才能到 Overview → Exercise → 三点 → Edit note（3 步）补 \"Morning run 5K\"。对健身用户，运动照片最需要的是类型和时长，拍一张只有图片的 \"Workout check-in\" 没有训练量信息。\n- 复现：首页 Snap to log → Take a photo → 看 snackbar；然后 Overview → Exercise → More actions → Edit note。\n- 建议：拍照后 snackbar 直接给 \"Add note\" 快捷动作（单行内联输入），或拍照页在快门旁放\"运动类型\"chips；运动记录支持时长/距离/强度字段。\n- 证据：`.screenshots/e2e/fitness/22_camera_meal.png`、`24_camera_exercise.png`、`25_after_photo_exercise.png`、`43_exercise_with_note.png`",
+   "id": "fitness-16",
+   "role": "fitness"
+  },
+  {
+   "severity": "P3",
+   "title": "Overview 日历点击已过去日期 12-15，选中态/详情切换可见但 12-13 与 12-15 的圆环只有\"体重\"一种标记，日历上无法看出哪天记了哪几项",
+   "body": "- 位置：Overview 日历视图〔29、34〕\n- 现象：Dec 15 选中后详情显示 `Weight: 79.3 kg`，但日历格上 12-13/12-15 的圆环与 12-17 的圆环样式相同？截图中 12-17 有彩色环（体重+睡眠+水+餐+运动），12-15 也有环但看不出区别；没有图例说明环颜色/数量代表什么。\n- 复现：Overview → 日历视图 → 对比 12-13、12-15、Today 的日期格。\n- 建议：日期格用 5 个小点/小图标颜色编码（体重=红点、餐=橙、运动=绿...）或环的分段数表示记录项数；加一行图例；点击过去日期后 \"Log this day\" 按钮文案改为 \"Add to this day\"。\n- 证据：`.screenshots/e2e/fitness/29_overview_calendar.png`、`34_overview_dec15.png`",
+   "id": "fitness-17",
+   "role": "fitness"
+  }
+ ],
+ "all_titles_for_dedupe": {
+  "newbie": [
+   "newbie-01 [P1] 首次打开没有任何引导，最显眼的位置是一整段\"香草/标本册\"术语墙",
+   "newbie-02 [P1] 睡眠目标文案 \"Asleep before 00:00 (after midnight)\" / \"00:00前睡觉 (次日凌晨)\" 自相矛盾、看不懂",
+   "newbie-03 [P1] \"+ 更多记录\"不弹类型菜单，直接落在\"记体重\"表单；五类入口藏在底部极小图标里",
+   "newbie-04 [P1] 体重点 Save 后面板不关、无说明地跳到 \"Log Exercise\"，我顺手一点 \"Workout check-in\" 就误记了一笔运动",
+   "newbie-05 [P1] 首页睡眠/饮水用 \"Yes / No\" 两个无上下文的小按钮，点了以后没有持久可见的撤销入口",
+   "newbie-06 [P2] 拍照/文字记餐一律自动标成 \"Okay\" 健康度、自动用当前时间，用户没选过也改不了时间",
+   "newbie-07 [P2] 输入体重的主要方式是 ±0.1 / ±0.5 步进按钮，直接输入藏在\"点数字\"里",
+   "newbie-08 [P2] 香草进度 \"1/30\"、时间轴 0/3/10/19/30 都没有单位和解释；标本册里说\"还没有标本\"",
+   "newbie-09 [P2] 顶部四个入口只有图标没有文字，前两个（Charts/Overview）新用户猜不出",
+   "newbie-10 [P2] 数据总览里 \"Log this day/补记这一天\" 的大卡片整块可点，点了却进的是 Meals 详情页而不是记录面板",
+   "newbie-11 [P2] 详情页/图表/分享/设置 的返回键都在左下角圆形按钮，不是常见的左上角",
+   "newbie-12 [P2] Meals 详情页顶部 \"Previous page / Today / Next page\"，日期只能点 \"Today\" 才会弹日历，看不出可点",
+   "newbie-13 [P2] 运动只能\"一点即记\"，记完只有 \"1 item / 1 time\"，不能写项目、时长",
+   "newbie-14 [P2] 同一个睡眠项在首页叫 Sleep、\"数据总览\"里叫 Early sleep / 早睡；记录动作一会儿 Log 一会儿 Check-in",
+   "newbie-15 [P2] 目标达成页：没记录过的\"零食控制 / 饮料控制\"也显示 100%，像在夸我",
+   "newbie-16 [P2] 分享页\"隐藏体重 / 隐藏备注\"开关状态含义不清：高亮着粉色，但预览里体重照常显示",
+   "newbie-17 [P2] 设置里默认用户名\"健康达人/Healthy Friend\"、还有\"减重目标\"\"从旧手机导入\"的密集说明文案",
+   "newbie-18 [P2] 中文文案标点和单位细节",
+   "newbie-19 [P2] 统计弹窗的打卡单位不一致；\"1/1 天\"不直观",
+   "newbie-20 [P2] 删除/撤销入口太深：记录错了一时找不到地方改",
+   "newbie-21 [P2] 相机里误触\"Write it down\"前文字会保留，但\"拍张照 / 相册 / 文字补记\"三块面积悬殊、主次不清",
+   "newbie-22 [P3] 中文无障碍文案把 \"Scrim\" 译成\"纱罩\"；面板的关闭按钮和 Dismiss 无障碍名都叫\"关闭\"",
+   "newbie-23 [P3] 底部记录类型 Tab 的\"已完成\"状态只有一个极小圆点，视觉上几乎不可见",
+   "newbie-24 [P3] 首页看不到 App 名字；分享卡上才第一次出现 \"GLOW\""
+  ],
+  "busy": [
+   "busy-01 [P1] 首页 Exercise 的 `Log` 按钮没有防抖/去重，连点两下就多出两条重复运动记录，一次 Undo 只撤一条",
+   "busy-02 [P1] Undo Snackbar 只有 6 秒，多个流程里\"看到时已经没了\"",
+   "busy-03 [P2] 第一次点 `Snap to log` 被系统相机权限弹窗打断，\"两秒记一条\"的第一印象直接破功",
+   "busy-04 [P2] 体重删除弹窗写 \"This can't be undone.\"，删完却弹出带 `Undo` 的 `Deleted`——文案与行为自相矛盾",
+   "busy-05 [P2] 补记昨天的餐，卡片上却显示\"今天此刻\"的时间（1:01 PM），像是昨天中午 13:01 吃的",
+   "busy-06 [P2] 记录面板保存体重后不停留，自动跳到下一个未记类型 `Log Exercise`，且面板内保存没有任何 Undo",
+   "busy-07 [P2] 补录入口藏在 `+` 里的日期文字上，且要过四级；首页没有任何\"昨天/补记\"的可见入口",
+   "busy-08 [P2] 睡眠未记录时的提示 `Asleep before 00:00 (after midnight)` 语义自相矛盾，busy 用户看不懂\"要几点前睡\"",
+   "busy-09 [P2] 总览里改/删一条补记记录要跨 4 个页面层级；Overview 日详情本身没有任何编辑/删除动作",
+   "busy-10 [P3] 首页 Today's log 卡片第一行是\"Choose a windowsill herb\"（香草/标本册）——对忙碌用户是噪音",
+   "busy-11 [P3] 首页内联体重步进默认 60.0 kg 占位，不动箭头就无法保存（真实体重 60.0 的用户存不进去）",
+   "busy-12 [P3] 记录面板底部 5 个类型 Tab 的顺序与首页、常见使用频率不一致；`Done` 只有小圆点",
+   "busy-13 [P3] 编辑备注对话框里键盘弹出后仍显示 IME 工具栏，`Save` 是否可点要碰运气"
+  ],
+  "a11y": [
+   "a11y-01 [P1] TalkBack 会把同一按钮读两遍：首页/记录面板存在大量同坐标重复语义节点",
+   "a11y-02 [P1] 2.0× 大字号下首页「运动」行的按钮被压扁成 ~24dp 高，触控目标反而变小",
+   "a11y-03 [P1] 多处核心控件触控目标小于 48dp（1.0× 就偏小，老人/低视力更难命中）",
+   "a11y-04 [P2] 记录面板把内部实现词「Scrim」暴露给读屏：中文读成「纱罩」、阿语「تمويه」",
+   "a11y-05 [P2] 阿拉伯语单复数语法错误：count=1 时出现「1 يوماً」「1 أيام」",
+   "a11y-06 [P2] 阿拉伯语界面数字体系混用：总览日历用阿拉伯-印度数字，其余页面用西文数字",
+   "a11y-07 [P2] 德语：单复数错误 + 英语残留（「Log」）",
+   "a11y-08 [P2] 默认字号偏小：11–12sp 的次要信息（星期首字、问候语、「Last record: Today」）对低视力用户几乎不可读",
+   "a11y-09 [P2] 2.0× 时语言选择弹窗最后一项被拦腰截断且没有滚动提示",
+   "a11y-10 [P3] 阿拉伯语重量单位不统一：「kg」与「كغ」混用",
+   "a11y-11 [P3] 德语个别用词不自然：「Guten Mittag」「Fensterbank-Kraut」「Herbarium」「Sport-Check-in」",
+   "a11y-12 [P3] 简体中文细节：半角句点做中文分句、「00:00 (次日凌晨)达成率」粘连",
+   "a11y-13 [P3] 2.0× 设置页/图表页：悬浮返回按钮遮挡滚动内容，底部卡片被压住",
+   "a11y-14 [P3] 浅色模式对比度：三级文字压 sunken 底只有 4.35:1（低于 WCAG AA 4.5）",
+   "a11y-15 [P3] 体重编辑弹窗：输入框缺少「Weight」可访问名称"
+  ],
+  "privacy": [
+   "privacy-01 [P1] “导出”其实只是“分享到别的 App”，没有保存到本机的明确出口；取消分享也没有任何反馈",
+   "privacy-02 [P1] “已备份”状态在文件刚生成到临时目录时就打上，取消分享/从未保存也算已备份；设置里也看不到“上次备份时间”",
+   "privacy-03 [P1] “Clear all data” 不彻底：名字/偏好设置保留，系统权限（相机、Health Connect 读取）也保持已授权",
+   "privacy-04 [P1] 备份 ZIP 是明文（data.json 含全部健康记录 + 原始照片），面板把文件递给 Drive/Gmail 时没有任何“未加密”提示",
+   "privacy-05 [P1] “Import from another phone → Restore from a backup” 没有任何确认/预览，直接合并并覆盖已有偏好",
+   "privacy-06 [P2] 清空后 Storage stats 的 Database 仍是 92.0 KB（0 条记录、0 张照片），像是“没清干净”",
+   "privacy-07 [P2] 含 data.json 但不是 Glow 结构的 ZIP，错误提示说“data.json is missing”",
+   "privacy-08 [P2] 损坏的 .xlsx 直接把英文开发异常吐给用户且被截断",
+   "privacy-09 [P2] 首次打开相机时没有任何 App 内的权限说明；系统弹窗直接问“拍照和录制视频”",
+   "privacy-10 [P2] “Import from another phone” 说明文案的关键句有歧义",
+   "privacy-11 [P2] 有两个导入入口、行为不一致（一个要确认，一个直接导入）",
+   "privacy-12 [P2] Health Connect：授权后系统权限在“Turn off”与“Clear all data”后都不收回，且 App 无撤销指引；Privacy 页也完全没提 Health Connect",
+   "privacy-13 [P2] Privacy 说明页是一段静态宣言：缺少权限清单、完整政策入口、加密/分享提醒，且有重复",
+   "privacy-14 [P2] Manifest 申请了 `READ_MEDIA_IMAGES`，但产品承诺“走系统照片选择器、不申请存储权限”",
+   "privacy-15 [P3] 导入结果只报“Imported 4 records”，没有冲突/覆盖说明，也不显示备份来源信息",
+   "privacy-16 [P3] 备份文件名用毫秒时间戳且带用户名，不好辨认、改真名后外泄",
+   "privacy-17 [P3] 清空数据的第一次确认框说“Consider exporting a backup first”，却没有导出按钮"
+  ],
+  "fitness": [
+   "fitness-01 [P1] 「天」维度指标只有 Yes/No，减重目标 62 天倒计时却没有任何\"按计划推进\"的速度反馈",
+   "fitness-02 [P1] 首页断食卡片标题被截断成 \"Eating win...\"，\"in 6h 40m\" 与 \"Starts at 20:00\" 两个时间概念容易混淆",
+   "fitness-03 [P2] 两张体重趋势图都看不到「目标 72.0 kg」在哪，且 Weight 页与 Charts 页同一份数据画法/标签不一致",
+   "fitness-04 [P2] 点 \"Workout check-in\" 没有任何输入步骤就直接落库一条无内容运动记录，卡片上只有标题+大片空白相册区",
+   "fitness-05 [P2] 断食快速结束时进度显示 \"0 days reached\"、无任何解释——「断食达标」没进 Goal progress 的达标率体系",
+   "fitness-06 [P2] 进食窗口期一拍餐就\"自动结束断食\"，snackbar 只说 \"Logged Breakfast · fast ended\"，没有 Undo 断食、也没有解释哪条规则触发",
+   "fitness-07 [P2] Name 编辑：点字段后光标停在文本中段、删除从中间挖字，直接输入把 \"Leo\" 变成 \"LeoFriend\"",
+   "fitness-08 [P2] 首页 Weight 卡片目标区右上角的胶囊标签几乎读不出字（浅粉底 + 浅珊瑚字），只剩一个空的粉色药丸",
+   "fitness-09 [P3] 首次记录体重前 Adjust 的默认值是 60.0 kg，且没有\"上一次体重/常用范围\"提示",
+   "fitness-10 [P3] 从记录面板补录历史日期时，体重自动回填\"最新体重\"而不是同级日期（提示文字说 \"the latest weight is filled in\"），语义可再明确",
+   "fitness-11 [P3] Charts → Weight trend 的 7D/30D/90D/All 切换后页面文本/图完全不变（Stats 仍是同一组），也没有范围说明",
+   "fitness-12 [P3] Overview List view 里 12-15、12-13 只显示体重，但同一天 Sleep/Water 未记录的图标（空心）也画出来，看起来像\"记录过但未达成\"",
+   "fitness-13 [P3] Goal progress 的达标率用\"有记录的天数\"作分母，表面 100% 会误导；记录前后切换有 \"29 other days not logged\"",
+   "fitness-14 [P3] Share 分享卡的默认文案 \"My health check-ins #Glow\" 与卡片内容（体重、达标率）不匹配，且无\"遮住体重\"以外的细粒度隐私控制",
+   "fitness-15 [P3] 断食设置弹窗：时长联动是对的，但时间轴看不出哪段是断食/进食，\"跨天\"只靠 \"Next day 12:00\" 文字",
+   "fitness-16 [P3] 拍照记餐/运动没有\"确认/类别\"反馈，直接回首页；两秒内的照片无法补备注，只能去详情页三点菜单",
+   "fitness-17 [P3] Overview 日历点击已过去日期 12-15，选中态/详情切换可见但 12-13 与 12-15 的圆环只有\"体重\"一种标记，日历上无法看出哪天记了哪几项"
+  ],
+  "designer": [
+   "designer-01 [P1] 首页顶部四个功能入口只有 28px 线框图标、无文字无分组，前两个语义歧义最大",
+   "designer-02 [P1] 首页五行\"今日记录\"的右侧操作层级混乱：每行结尾控件样式各不相同，且有 3 种大小写/文案规则",
+   "designer-03 [P1] 首页第一屏\"香草\"区块占 260px 高、强视觉重量，却没有说明它和\"今天记了吗\"的关系；空状态文案是一句术语墙",
+   "designer-04 [P1] 首页底部主按钮是一颗 817×152 的珊瑚色长胶囊，但最常用的 5 个 1-tap 操作都在它上面；同时二级页全部把返回键放在左下角",
+   "designer-05 [P1] 分享卡的\"四个指标格子\"和\"体重\"卡片上下关系倒置；未记录项在分享图上显示为灰色 \"Not recorded / Early sleep\" 两行，发给朋友像失败截图",
+   "designer-06 [P1] 深色模式没有真正的\"暖调暗色\"层级：卡片/背景/文字挤在同一亮度区间，分享页在白卡与深底间割裂",
+   "designer-07 [P1] 中文环境下多处文案不自然 + 半角标点混入中文",
+   "designer-08 [P2] 记录面板还是\"点一行即提交\"：Sleep/Water 点卡片会立刻记录并关面板，没有二次确认也没有可见的\"已选\"状态",
+   "designer-09 [P2] 记录面板默认落在 Exercise 而不是 Weight（点 `+` 进入时），类型 tab 的\"已完成\"只有一个 5px 小圆点",
+   "designer-10 [P2] 记录面板的日期选择器是 Material 默认样式，和品牌视觉割裂；\"只读到今天\" 的下个月按钮是禁用灰但没有说明",
+   "designer-11 [P2] Charts 的 \"Goal progress\" 页信息密度过高、术语拗口且空数据时显得像\"考卷\"",
+   "designer-12 [P2] 体重趋势图只有一个点时仍显示\"统计卡\"，Low/Avg/High 三个数字重复同一个 61.0 kg",
+   "designer-13 [P2] Overview 列表视图 5 行指标全部挤在一行小字，无层级",
+   "designer-14 [P2] Overview 日历：日历区域只有 2 周可见，顶部 \"December 2026\" 与 \"Week\" 按钮关系不明，日期格子只有 6 行就截断",
+   "designer-15 [P2] Meals 页摄影图和照片查看页的卡片/尺寸/返回逻辑不一致",
+   "designer-16 [P2] \"More actions\" 底部菜单样式（深色下）：图标/文字对齐差异、红色 Delete 无分隔",
+   "designer-17 [P2] Settings 信息架构：说明性文案太长、行高不一致，且\"深色模式 | 深色模式\"重复",
+   "designer-18 [P2] Settings 底部 \"About\" 卡片：App 图标是文字块 \"Glow\" 和 \"您的个人健康记录助手 | 数据隐私是第一要务\" 竖线分词，缺版本号旁更新入口",
+   "designer-19 [P2] 主题切换无过渡动效（瞬间闪变），且切回首页时首页入场动画（淡入+上滑，320ms）每次都重播",
+   "designer-20 [P2] 份量、时间、微小数字的 NumberFormatted 精度问题",
+   "designer-21 [P2] 首页体重概览卡（空数据）\"No data yet | Log first weight\" 占 312px 大卡，信息量不足以配得上这个体量",
+   "designer-22 [P2] 记录面板 Exercise 的相册/打卡双按钮并排，但被偷懒做成等宽 472/471：\"Library\" 是个空心图标按钮，\"Workout check-in\" 是文字，视觉上像两个同等重要的操作，主次混乱",
+   "designer-23 [P2] 空状态缺少\"下一步该做什么\"的明确 CTA，多页只有说明文字",
+   "designer-24 [P3] 语言选择器是标准 Material ListTile 弹窗，选中态用 radio 边框过细，且可见的 10 余种语言一屏排不开、无搜索/无常用置顶",
+   "designer-25 [P3] 深色模式弹窗：\"Choose a theme\" 用的是 3 个等宽 ListTile，缺少对当前选中的清晰指示",
+   "designer-26 [P3] 香草选择面板的刻度 0/3/10/19/30 没有任何单位或图例，且\"它会这样长大 · 罗勒\"下面没有说明",
+   "designer-27 [P3] 记录面板日期字体（中文 285px 宽）与标题 \"记体重\"（151px）同一行左边齐但高度差明显；日期可点但无 chevron/下划线提示"
+  ]
+ }
+}

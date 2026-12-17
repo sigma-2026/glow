@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:glow_app/core/services/file_service.dart';
 
 /// 路径缓存，避免重复异步调用
@@ -30,7 +31,12 @@ class CachedFileImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    
+
+    // 乐观写入期间可能直接传入拍摄的临时文件绝对路径，直接渲染实现零延迟展示
+    if (p.isAbsolute(relativePath)) {
+      return _buildImage(relativePath, colorScheme);
+    }
+
     // 尝试同步获取路径（性能最优）
     final syncPath = FileService.instance.getFullPathSync(relativePath);
     

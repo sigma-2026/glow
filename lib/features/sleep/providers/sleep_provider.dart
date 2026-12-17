@@ -49,9 +49,11 @@ class SleepNotifier extends StateNotifier<AsyncValue<SleepRecord?>> {
     _loadTodayRecord();
   }
 
-  Future<void> _loadTodayRecord() async {
+  Future<void> _loadTodayRecord({bool silent = false}) async {
     try {
-      state = const AsyncValue.loading();
+      if (!silent && !state.hasValue) {
+        state = const AsyncValue.loading();
+      }
       final record = await _repository.getTodayRecord();
       state = AsyncValue.data(record);
     } catch (e, st) {
@@ -61,7 +63,8 @@ class SleepNotifier extends StateNotifier<AsyncValue<SleepRecord?>> {
 
   /// 刷新数据
   Future<void> refresh() async {
-    await _loadTodayRecord();
+    await _loadTodayRecord(silent: true);
+    _ref.invalidate(todaySleepProvider);
     _ref.invalidate(allSleepRecordsProvider);
     _ref.invalidate(sleepLast30DaysStatsProvider);
     _ref.invalidate(sleepAchievementRateProvider);
@@ -75,14 +78,56 @@ class SleepNotifier extends StateNotifier<AsyncValue<SleepRecord?>> {
     WidgetBridge.refresh();
   }
 
-  /// 保存睡眠打卡
+  /// 保存睡眠打卡（乐观更新）
   Future<void> saveSleep(String date, bool isEarlySleep) async {
+    final previous = state;
+    final isToday = date == AppDateUtils.today;
+    if (isToday) {
+      final now = DateTime.now();
+      final existing = previous.valueOrNull;
+      state = AsyncValue.data(
+        existing?.copyWith(isEarlySleep: isEarlySleep, updatedAt: now) ??
+            SleepRecord(
+              id: 'pending_${now.microsecondsSinceEpoch}',
+              date: date,
+              isEarlySleep: isEarlySleep,
+              createdAt: now,
+              updatedAt: now,
+            ),
+      );
+    }
     try {
       await _repository.saveRecord(date, isEarlySleep);
       await refresh();
     } catch (e) {
+      if (isToday) {
+        state = previous;
+      }
       rethrow;
     }
+  }
+
+  /// 删除睡眠记录
+  Future<void> deleteSleep(String id) async {
+    await _repository.deleteRecord(id);
+    await refresh();
+  }
+
+  /// 恢复今日睡眠到指定历史快照（用于 1-tap 撤销）
+  Future<void> restoreToday(SleepRecord? previous) async {
+    await restoreDate(AppDateUtils.today, previous);
+  }
+
+  /// 把 [date] 的睡眠打卡恢复到写入前的快照（null = 原本没有记录）
+  Future<void> restoreDate(String date, SleepRecord? previous) async {
+    final current = await _repository.getRecordByDate(date);
+    if (current != null) {
+      await _repository.deleteRecord(current.id);
+    }
+    if (previous != null) {
+      await _repository.saveRecord(date, previous.isEarlySleep);
+    }
+    await refresh();
   }
 
   /// 切换今日睡眠状态

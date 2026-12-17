@@ -1,0 +1,300 @@
+{
+ "group": "newbie",
+ "items": [
+  {
+   "severity": "P1",
+   "title": "首次打开没有任何引导，最显眼的位置是一整段\"香草/标本册\"术语墙",
+   "body": "- 位置：首页顶部卡片（英文：\"Choose a windowsill herb. It joins your herbarium when it matures — then pick the next one\"）\n- 现象：全新打开就是这一句，占着\"今天记录\"上方最黄金的位置；\"windowsill herb\"\"herbarium\"\"matures\"三个词我都不懂，也不知道这跟我记录健康有什么关系。下面 \"Today's log 0 / 5\" 倒是直白。整个 App 没有欢迎页/一句话告诉我它是干什么的、第一步该做什么。\n- 复现：`u reset` 后看首屏。\n- 建议：首次安装加 1 屏极简欢迎（\"拍张照就能记一顿饭，体重/睡眠/喝水一碰就记，数据只存在你手机里\"+ 一个\"开始\"按钮）；香草卡片首句改成大白话，如\"选一盆小香草陪着你——每记录一天它长一点，30 天长成后收进收藏册\"，不要用 herbarium/matures；或首屏把每天 5 项清单放最前、香草弱化为下面一张小卡。\n- 证据：`.screenshots/e2e/newbie/01_home_en.png`、`06_herb_en.png`",
+   "id": "newbie-01",
+   "role": "newbie"
+  },
+  {
+   "severity": "P1",
+   "title": "睡眠目标文案 \"Asleep before 00:00 (after midnight)\" / \"00:00前睡觉 (次日凌晨)\" 自相矛盾、看不懂",
+   "body": "- 位置：首页 Sleep 行副标题、Settings → Habit goals → Sleep goal、记录面板\"睡眠\"Tab、Charts 的达标率标题\n- 现象：英文 \"Asleep before 00:00 (after midnight)\"——00:00 就是午夜本身，\"after midnight\" 反而是次日，逻辑打架；中文 \"00:00前睡觉 (次日凌晨)\" 同样别扭。图表标题\"00:00 (次日凌晨) 达标率\"完全不知所云。普通用户想要的是\"晚上12点前睡着\"。\n- 复现：首页看 Sleep 行；设置看睡眠目标；Charts → Goal progress 第一张图标题。\n- 建议：统一改成\"12 点前入睡（晚上12点前）\"或直接设置页展示成\"目标：23:59 前入睡\"；图表标题改为\"早睡达标率\"；去掉 \"(after midnight)\" 括号。同时首页/总览命名统一（见下条）。\n- 证据：`.screenshots/e2e/newbie/01_home_en.png`、`33_charts_goal.png`、`42_sheet_sleep_zh.png`、`48_settings_top_zh.png`",
+   "id": "newbie-02",
+   "role": "newbie"
+  },
+  {
+   "severity": "P1",
+   "title": "\"+ 更多记录\"不弹类型菜单，直接落在\"记体重\"表单；五类入口藏在底部极小图标里",
+   "body": "- 位置：首页右下 `+`（More record options / 更多记录）→ 记录面板\n- 现象：一个新手点 `+` 以为是\"打开记录类型列表\"，结果直接看到 `Log Weight / -- kg / Save`，以为自己点进了体重页。真正的类型切换是面板最底下一排 5 个小图标，上面写着 `Log to / 记录到`——这个引导语像是\"记录到哪儿\"的地名，不像 Tab 标题；图标很小、未选中的很暗。种完香草后再点 `+`，因体重/运动缺失仍默认落在体重，不是固定含义。\n- 复现：首页点 `+`。\n- 建议：`+` 弹出 5 个清晰的图标+文字按钮（体重/饮食/运动/睡眠/饮水）先选类型再进表单，或至少把底部 Tab 放大、做成分段控件并把 \"Log to\" 改成\"记什么 / 记录类型\"；未完成的 Tab 加明显的小徽标。别让 `+` 的落点随\"哪个没记\"变化。\n- 证据：`.screenshots/e2e/newbie/10_plus_sheet.png`、`41_sheet_zh.png`",
+   "id": "newbie-03",
+   "role": "newbie"
+  },
+  {
+   "severity": "P1",
+   "title": "体重点 Save 后面板不关、无说明地跳到 \"Log Exercise\"，我顺手一点 \"Workout check-in\" 就误记了一笔运动",
+   "body": "- 位置：记录面板 `Save` → 自动切到下一个未记录类型；Exercise Tab 的 `Workout check-in`\n- 现象：点 Save 后预期是\"保存成功、面板关闭或给个明确提示\"，实际画面立刻变成 `Log Exercise / Take a photo / Library / Workout check-in`。我以为体重没保存成功或点错了，为了搞清楚点了 `Workout check-in`——它一点即记、没有确认、没有撤销，首页 Exercise 直接变成 \"1 item\"。等于一次好奇点击产生了一条假数据。（代码佐证：`_finishNonPhotoSave` 里 `stayOpenForNext` 时 `_type = next` 自动跳到下一个未记录类型，且 `initialType` 取决于哪个缺。）\n- 复现：`+` → 改体重 → `Save` → 出现 \"Log Exercise\" → 点 `Workout check-in`。\n- 建议：保存后先显示明显的\"体重已保存 ✓\"并让用户主动点\"再记下一个\"；或者自动跳转时在面板顶部放一个黄底提示条\"体重已保存，顺便记一下运动？\"；`Workout check-in` 这类一点就落库的操作应支持立即 Undo（3–5 秒 toast 带撤销按钮）或在面板里二次确认。\n- 证据：`.screenshots/e2e/newbie/13_weight_saved.png`、`14_workout_checkin.png`",
+   "id": "newbie-04",
+   "role": "newbie"
+  },
+  {
+   "severity": "P1",
+   "title": "首页睡眠/饮水用 \"Yes / No\" 两个无上下文的小按钮，点了以后没有持久可见的撤销入口",
+   "body": "- 位置：首页 Sleep / Water 行右侧 `Yes` `No`\n- 现象：中文也没变好：只是\"是 / 否\"，行标题旁副标题是\"未记录 · 00:00 前入睡(次日凌晨)\"/\"未记录 · 目标 1 L\"，我花了几秒才反应过来\"Yes=昨晚睡得不错 / 今天水喝够了\"。中文记录面板里明明有更清楚的问句\"昨晚睡得怎么样？今天水喝够了吗？\"，首页却没有沿用。点了以后行变\"已达标\"，但只有底部一条几秒就消失的 toast（英文截图 08 能看到 `Sleep logged`，5 秒后 05b 已消失），之后想改只能点 No 覆盖或去统计里找，没有\"撤销\"。\n- 复现：首页点 `Sleep: Yes`，等 5 秒。\n- 建议：首页这两行直接显示问句形式（\"昨晚睡得好吗？ 是/没睡好\" 或对号/叉号图标按钮），选错时 Toast 带\"撤销\"；或在行尾加一个小的\"已记录 ✓ 可改\"。\n- 证据：`.screenshots/e2e/newbie/08_sleep_yes.png`、`05b_after_5s.png`、`42_sheet_sleep_zh.png`、`43_sheet_water_zh.png`",
+   "id": "newbie-05",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "拍照/文字记餐一律自动标成 \"Okay\" 健康度、自动用当前时间，用户没选过也改不了时间",
+   "body": "- 位置：Meals 详情页与 `More actions`\n- 现象：我用相册选了张照片，回首页已是 \"Meals | 1 item · with photo\"，点进去显示 `Okay | Lunch | 11:49 AM`——\"Okay\"（还行）不是我选的；补记昨天写的 \"beef noodles\" 卡片是 `Lunch | 11:54 AM | Okay`，时间取的是此刻手机时间而不是昨天那顿的时间，且界面里找不到改时间的入口。新用户会误以为自己给它打了分，或以为补记的时间错了。\n- 复现：记录面板切到昨天 → Write it down → 输入 → Save → 点 Meals 行。\n- 建议：未评分时不显示 \"Okay\"（显示\"未评分\"或留空），或首次解释\"这一餐吃得怎么样？好/一般/差，可跳过\"；补记时允许调整用餐时间（至少早餐/午餐/晚餐分段选择），不要默默写当前时刻。\n- 证据：`.screenshots/e2e/newbie/20_meals_detail.png`、`21_meal_actions.png`、`22_yesterday_meal_detail.png`",
+   "id": "newbie-06",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "输入体重的主要方式是 ±0.1 / ±0.5 步进按钮，直接输入藏在\"点数字\"里",
+   "body": "- 位置：记录面板 Weight Tab\n- 现象：`-- kg` 状态下点一次 `+0.5` 变成 60.1（不是 60.5），要输 68.5 得点几十下；只有碰巧点了中间的数字才弹出可直接输入的对话框（并且是预填 60.1 的表单）。初次看到 \"No weight on record yet — tap an arrow to set your weight\"，会老老实实一直点箭头。\n- 复现：`+` → 点 `+0.5` → 点数字 60.1。\n- 建议：把\"点击数字可直接输入（或滑尺/数字键盘常驻）\"的提示写进文案，例如 \"Tap the number to type your weight\"；`--` 时任意箭头应先给出合理默认并允许长按加速（已有 hold），但更建议首次直接弹数字键盘。\n- 证据：`.screenshots/e2e/newbie/11_weight_plus.png`、`12_weight_edit.png`",
+   "id": "newbie-07",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "香草进度 \"1/30\"、时间轴 0/3/10/19/30 都没有单位和解释；标本册里说\"还没有标本\"",
+   "body": "- 位置：首页香草卡片、种香草面板、数据总览 → 标本册\n- 现象：种下罗勒后卡片只写 `Basil, 1/30`（我猜是第 1 天/共 30 天，但 1/30 也像\"1 月 30 日\"），时间轴只有数字 `0 3 10 19 30` 没有\"天\"和阶段名称，也没说我今天记 5/5 它会涨多少。然后我走到 数据总览 → 标本册，那里却写 `No specimens yet. Grow your first herb and it will live here.`——我明明已经种了一盆正在长的罗勒。中文里 \"标本册\" 让普通人想到昆虫标本，不亲切。\n- 复现：首页种罗勒 → 数据总览右上推入标本册 Tab。\n- 建议：进度写 \"第 1 天 / 30 天\" 或 \"已长 1/30 天\"，时间轴标上\"天\"和阶段（发芽/长叶/开花…）；标本册空态区分\"正在窗台生长中\"与\"尚未成熟收藏\"，并加一个回到窗台的入口；\"标本册/Herbarium\" 改叫\"香草收藏/小花园\"之类。\n- 证据：`.screenshots/e2e/newbie/07_after_plant.png`、`24_basil_card_herbarium.png`、`26_herbarium_choose.png`",
+   "id": "newbie-08",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "顶部四个入口只有图标没有文字，前两个（Charts/Overview）新用户猜不出",
+   "body": "- 位置：主页右上角 4 个图标\n- 现象：折线图、网格、分享、齿轮四个纯图标，\"图表\"勉强能猜，\"网格/总览\"完全猜不出，点进去叫\"数据总览\"而里面还有\"统计分析\"弹窗（中文里 数据图表 / 数据总览 / 数据统计 三个名字高度相似，容易混）。\n- 复现：首屏看右上角。\n- 建议：首次进入时给新功能加一次性文字标签（如头像下方小字\"看图表\"\"看日历\"），或把它们收进底部导航；\"统计分析\"弹窗改叫\"我的统计\"，避免三个\"数据X\"。\n- 证据：`.screenshots/e2e/newbie/01_home_en.png`、`47_stats_zh.png`",
+   "id": "newbie-09",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "数据总览里 \"Log this day/补记这一天\" 的大卡片整块可点，点了却进的是 Meals 详情页而不是记录面板",
+   "body": "- 位置：数据总览 → 日历视图 → 下方 \"今天 | 星期四 | 补记这一天\"\n- 现象：卡片视觉上就是那个大按钮，第一次我点卡片中心（`tap \"Log this day\"` 命中了整卡的无障碍节点），结果跳进了 \"Meals → Today's log\" 一栏；第二次精确点小按钮才弹出记录面板。\n- 复现：日历视图点\"今天\"大卡空白处 vs 点\"补记这一天\"按钮。\n- 建议：整卡去掉点击，或整卡都触发\"补记\"；卡片内各项（体重/早睡/饮水/饮食/运动）做成分项可点进入对应详情，\"补记这一天\"只负责打开记录面板。\n- 证据：`.screenshots/e2e/newbie/27_overview_calendar.png`、`28_overview_log_day.png`、`29_log_this_day.png`",
+   "id": "newbie-10",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "详情页/图表/分享/设置 的返回键都在左下角圆形按钮，不是常见的左上角",
+   "body": "- 位置：Meals/Exercise 详情、Charts、Share、Settings、数据总览的全部子页\n- 现象：系统手势返回可用，但页面上唯一的返回入口在屏幕左下角（\"Back/返回\" 147×147 圆钮），与全行业左上角返回不一致；同时右上角留了 `More actions` 等按钮，左上角是空的。\n- 建议：返回箭头上移到左上角标题栏，底部按钮位省出来给主要动作。\n- 证据：`.screenshots/e2e/newbie/20_meals_detail.png`、`32_charts.png`、`44_share_zh.png`",
+   "id": "newbie-11",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "Meals 详情页顶部 \"Previous page / Today / Next page\"，日期只能点 \"Today\" 才会弹日历，看不出可点",
+   "body": "- 位置：Meals 详情页标题行\n- 现象：`Today` 是一个没有箭头/下划线的纯文字，dump 里出现两次（同一个节点），点击才弹日期选择器；左右箭头是无文字的 `Previous page / Next page`，第一天还能点进空白，无提示。新用户不知道能在这里切日期。\n- 建议：日期文字后加下拉小箭头（如 \"今天 ▾\"），左右箭头加\"前一天/后一天\"文字或工具提示。\n- 证据：`.screenshots/e2e/newbie/20_meals_detail.png`、`22_yesterday_meal_detail.png`",
+   "id": "newbie-12",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "运动只能\"一点即记\"，记完只有 \"1 item / 1 time\"，不能写项目、时长",
+   "body": "- 位置：首页 Exercise 行 `Workout check-in`、记录面板 Exercise Tab\n- 现象：我点 `Workout check-in` 后详情里是一条 `Workout check-in | 11:52 AM`。想记\"散步 30 分钟\"的人既没有类型可选也没有时长/备注输入；而首页同一行还有 `Log` 与 `Workout check-in` 两个无障碍名，实为一个按钮，新手会犹豫选哪个。\n- 建议：运动也提供一个轻量的\"做了什么（散步/跑步/健身…）+ 大致时长（10/30/60 分钟）\"可选快选，允许跳过；统一叫\"记运动\"。\n- 证据：`.screenshots/e2e/newbie/14_workout_checkin.png`、`28_overview_log_day.png`",
+   "id": "newbie-13",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "同一个睡眠项在首页叫 Sleep、\"数据总览\"里叫 Early sleep / 早睡；记录动作一会儿 Log 一会儿 Check-in",
+   "body": "- 位置：首页 Sleep 行 vs 数据总览日历详情/列表 `Early sleep: On track ✓`；英文 `Workout check-in` vs `Log`\n- 现象：同一条数据两处名称不同，新手会以为是两个不同项目（\"我记了睡眠，怎么总览里写着早睡？\"）。\n- 建议：全 App 统一术语：Sleep / 早睡 二选一（建议\"睡眠\"），运动统一\"记运动\"。\n- 证据：`.screenshots/e2e/newbie/27_overview_calendar.png`、`46_overview_zh.png`",
+   "id": "newbie-14",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "目标达成页：没记录过的\"零食控制 / 饮料控制\"也显示 100%，像在夸我",
+   "body": "- 位置：Charts → Goal progress / 目标达成\n- 现象：我从未记过零食、饮料，页面照样给出 `Snack control 100% (None: 2 days)`、`Beverage control 100%`、`Meals 100%`；\"100.0% | Based on 1 day with records | 29 other days not logged\" 对新用户既乐观又难懂。英文里 `00:00 (after midnight) completion rate`、`1 L completion rate` 标题也很生硬。中文\"达标率 / 控制率\"堆在一起。\n- 建议：数据不足的项目显示\"还没有记录，记几天就能看到趋势\"而不是 100%；把 \"Based on 1 day / 29 other days not logged\" 改成\"已记录 1 天，还有 29 天没记\"；图表标题改成人话（\"早睡达标率\"\"喝水达标率\"\"少喝饮料天数\"）。\n- 证据：`.screenshots/e2e/newbie/33_charts_goal.png`、`34_charts_goal_scroll.png`、`34b_charts_goal_bottom.png`",
+   "id": "newbie-15",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "分享页\"隐藏体重 / 隐藏备注\"开关状态含义不清：高亮着粉色，但预览里体重照常显示",
+   "body": "- 位置：Share 页顶部两个 chip（英文 `Hide weight` `Hide notes`，中文 `隐藏体重` `隐藏备注`）\n- 现象：两个 chip 默认都是粉色描边+浅底（看起来像\"已选中/已开启\"），但下方预览卡片明明显示着 `68.5 kg`。到底是\"已隐藏\"还是\"隐藏按钮就长这样\"，看不出。对 45 岁不太玩 App 的人，\"Hide weight\" 这种动词型功能名也比\"显示体重\"难。\n- 建议：改为带勾选框的\"显示体重 ☑ / 显示备注 ☐\"（预览实时反应），或者开关开启时预览立即打码/隐藏，让状态一眼可验证。\n- 证据：`.screenshots/e2e/newbie/35_share.png`、`44_share_zh.png`",
+   "id": "newbie-16",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "设置里默认用户名\"健康达人/Healthy Friend\"、还有\"减重目标\"\"从旧手机导入\"的密集说明文案",
+   "body": "- 位置：Settings 页\n- 现象：(1) 个人信息默认叫\"健康达人 / Healthy Friend\"，分享卡/导出也会带着它，不像我的名字，像预置评论；(2) \"减重目标\"——我只是想记录体重，没有说要减重，叫\"体重目标\"更中性；(3) \"从旧手机导入 | 数据不上传任何服务器，系统备份已关闭 —— 换机前先导一份备份\" 两行小字挤在一起，中文里出现长破折号，英文更是 \"Nothing is uploaded to a server, so system backup is off — copy your data first\" 一整串，新用户读不完；(4) \"导出数据 | 备份数据为 ZIP 或 Excel 文件\" 动宾略生硬。\n- 建议：首次进设置或首次分享时提示\"给自己起个名字\"；\"减重目标\"改\"体重目标 / 目标体重\"；导入行副标题精简为\"换手机前先导出备份（数据只存在本机）\"；导出改\"把全部记录备份成 ZIP 或 Excel\"。\n- 证据：`.screenshots/e2e/newbie/36_settings.png`、`48_settings_top_zh.png`",
+   "id": "newbie-17",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "中文文案标点和单位细节",
+   "body": "- 位置：记录面板睡眠/饮水 Tab、Settings 饮水目标\n- 现象：\"睡得不错. 00:00 (次日凌晨) 前入睡\"、\"喝够了. 1L 以上\" 用了英文句点而不是逗号/中间点；\"1L\" 前后无空格，而设置里写作\"每天喝1L水\"、英文是 \"1 L\"。中文里\"次日凌晨\"对 00:00 这个点本身也不准确（是午夜）。另外\"睡得不错\"后面应是原因说明，用逗号更自然。\n- 建议：改成\"睡得不错 · 0 点前入睡\" / \"喝够了 · 每天 1 升以上\"，全 App 统一\"1 L\"（或统一\"1升\"）。\n- 证据：`.screenshots/e2e/newbie/42_sheet_sleep_zh.png`、`43_sheet_water_zh.png`、`48_settings_top_zh.png`",
+   "id": "newbie-18",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "统计弹窗的打卡单位不一致；\"1/1 天\"不直观",
+   "body": "- 位置：数据总览右上 → \"数据统计\" 弹窗\n- 现象：早睡打卡 `1/1 天`、饮水打卡 `1/1 天`，运动打卡却是 `1 天`；\"1/1 天\"分母是\"应打卡天数\"还是\"总天数\"没说明，才用第一天会误以为\"100% 完美\"。\n- 建议：统一成\"已打卡 1 天\"；或写明\"达标 1 天 / 记录 1 天\"。\n- 证据：`.screenshots/e2e/newbie/47_stats_zh.png`",
+   "id": "newbie-19",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "删除/撤销入口太深：记录错了一时找不到地方改",
+   "body": "- 位置：Meals 详情 → `More actions` → `Delete`；toast 的 Undo 几秒消失\n- 现象：我误记的运动/想改的餐，只能先点首页对应行 → 进详情 → 点 `More actions` → 再点 `Delete`；首页行本身没有长按/滑动删除，toast 的 Undo 消失后没有别的快速撤销。新手容易留下无法收拾的\"脏数据\"而干脆放弃。\n- 建议：首页各已完成行支持长按删除或\"编辑\"；toast 上的\"撤销\"延长到 8–10 秒；休息页数据卡加\"删除这条记录\"的直接入口。\n- 证据：`.screenshots/e2e/newbie/21_meal_actions.png`、`05b_after_5s.png`",
+   "id": "newbie-20",
+   "role": "newbie"
+  },
+  {
+   "severity": "P2",
+   "title": "相机里误触\"Write it down\"前文字会保留，但\"拍张照 / 相册 / 文字补记\"三块面积悬殊、主次不清",
+   "body": "- 位置：记录面板 Meals Tab（中文 41_sheet_zh.png）\n- 现象：红色大按钮\"拍张照\"，下面灰底两个小按钮\"相册/文字补记\"。我点 `Write it down` 输入文字后，误点了\"拍张照\"进了相机，关闭后又回到面板、文字还在，这一点体验不错；但拍照是唯一大红按钮，想\"文字补记/相册\"的人可能以为只能拍。另外\"文字补记\"对今天来说也叫\"补记\"略怪（英文是 Write it down）。\n- 建议：把\"拍照 / 相册 / 写下来\"做成三个同等重量的选择（分别图标+短句），或主按钮文案统一为\"拍照记一餐\"，副按钮\"从相册选 / 打字记\"；\"文字补记\"改\"打字记\"。\n- 证据：`.screenshots/e2e/newbie/16_yesterday_meals.png`、`41_sheet_zh.png`、`18b_after_close_camera.png`",
+   "id": "newbie-21",
+   "role": "newbie"
+  },
+  {
+   "severity": "P3",
+   "title": "中文无障碍文案把 \"Scrim\" 译成\"纱罩\"；面板的关闭按钮和 Dismiss 无障碍名都叫\"关闭\"",
+   "body": "- 位置：记录面板（中文）无障碍树；英文里是 \"Dismiss\"/\"Close\" 都叫 Close\n- 现象：`[18] 纱罩 @ (540,467)`；顶部 `[00] 关闭` 与右上 `[03] 关闭` 同名，读屏用户分不清。英文同样有 `Dismiss` 与 `Close` 两个 Close。\n- 建议：\"Scrim\" 译\"遮罩\"并标为装饰不可读；右上按钮无障碍名改为\"关闭面板\"、下拉层为\"收起\"。\n- 证据：`.screenshots/e2e/newbie/41_sheet_zh.png`（文案来自 dump 原文）",
+   "id": "newbie-22",
+   "role": "newbie"
+  },
+  {
+   "severity": "P3",
+   "title": "底部记录类型 Tab 的\"已完成\"状态只有一个极小圆点，视觉上几乎不可见",
+   "body": "- 位置：记录面板底部 5 个 Tab\n- 现象：无障碍名里睡眠/饮水带 \", Done\"，但画面上图标角落的小点非常小（10_plus_sheet 中要仔细看），新手不知道我今天是否已经记过。\n- 建议：已完成的 Tab 图标加浅色填充/对勾角标，或在标题下写\"今天已记 ✓\"。\n- 证据：`.screenshots/e2e/newbie/10_plus_sheet.png`、`41_sheet_zh.png`",
+   "id": "newbie-23",
+   "role": "newbie"
+  },
+  {
+   "severity": "P3",
+   "title": "首页看不到 App 名字；分享卡上才第一次出现 \"GLOW\"",
+   "body": "- 位置：首页顶部\n- 现象：首页只有问候语和日期，\"Glow\" 只在分享卡/关于里出现。刚安装的人被问\"这是什么 App\"说不出来。\n- 建议：首页问候语上方加一行小字品牌名 \"Glow · 你的健康小记\"（或副标题\"数据只存在本机\"），顺带说明本地保存这个卖点。\n- 证据：`.screenshots/e2e/newbie/01_home_en.png`、`35_share.png`",
+   "id": "newbie-24",
+   "role": "newbie"
+  }
+ ],
+ "all_titles_for_dedupe": {
+  "newbie": [
+   "newbie-01 [P1] 首次打开没有任何引导，最显眼的位置是一整段\"香草/标本册\"术语墙",
+   "newbie-02 [P1] 睡眠目标文案 \"Asleep before 00:00 (after midnight)\" / \"00:00前睡觉 (次日凌晨)\" 自相矛盾、看不懂",
+   "newbie-03 [P1] \"+ 更多记录\"不弹类型菜单，直接落在\"记体重\"表单；五类入口藏在底部极小图标里",
+   "newbie-04 [P1] 体重点 Save 后面板不关、无说明地跳到 \"Log Exercise\"，我顺手一点 \"Workout check-in\" 就误记了一笔运动",
+   "newbie-05 [P1] 首页睡眠/饮水用 \"Yes / No\" 两个无上下文的小按钮，点了以后没有持久可见的撤销入口",
+   "newbie-06 [P2] 拍照/文字记餐一律自动标成 \"Okay\" 健康度、自动用当前时间，用户没选过也改不了时间",
+   "newbie-07 [P2] 输入体重的主要方式是 ±0.1 / ±0.5 步进按钮，直接输入藏在\"点数字\"里",
+   "newbie-08 [P2] 香草进度 \"1/30\"、时间轴 0/3/10/19/30 都没有单位和解释；标本册里说\"还没有标本\"",
+   "newbie-09 [P2] 顶部四个入口只有图标没有文字，前两个（Charts/Overview）新用户猜不出",
+   "newbie-10 [P2] 数据总览里 \"Log this day/补记这一天\" 的大卡片整块可点，点了却进的是 Meals 详情页而不是记录面板",
+   "newbie-11 [P2] 详情页/图表/分享/设置 的返回键都在左下角圆形按钮，不是常见的左上角",
+   "newbie-12 [P2] Meals 详情页顶部 \"Previous page / Today / Next page\"，日期只能点 \"Today\" 才会弹日历，看不出可点",
+   "newbie-13 [P2] 运动只能\"一点即记\"，记完只有 \"1 item / 1 time\"，不能写项目、时长",
+   "newbie-14 [P2] 同一个睡眠项在首页叫 Sleep、\"数据总览\"里叫 Early sleep / 早睡；记录动作一会儿 Log 一会儿 Check-in",
+   "newbie-15 [P2] 目标达成页：没记录过的\"零食控制 / 饮料控制\"也显示 100%，像在夸我",
+   "newbie-16 [P2] 分享页\"隐藏体重 / 隐藏备注\"开关状态含义不清：高亮着粉色，但预览里体重照常显示",
+   "newbie-17 [P2] 设置里默认用户名\"健康达人/Healthy Friend\"、还有\"减重目标\"\"从旧手机导入\"的密集说明文案",
+   "newbie-18 [P2] 中文文案标点和单位细节",
+   "newbie-19 [P2] 统计弹窗的打卡单位不一致；\"1/1 天\"不直观",
+   "newbie-20 [P2] 删除/撤销入口太深：记录错了一时找不到地方改",
+   "newbie-21 [P2] 相机里误触\"Write it down\"前文字会保留，但\"拍张照 / 相册 / 文字补记\"三块面积悬殊、主次不清",
+   "newbie-22 [P3] 中文无障碍文案把 \"Scrim\" 译成\"纱罩\"；面板的关闭按钮和 Dismiss 无障碍名都叫\"关闭\"",
+   "newbie-23 [P3] 底部记录类型 Tab 的\"已完成\"状态只有一个极小圆点，视觉上几乎不可见",
+   "newbie-24 [P3] 首页看不到 App 名字；分享卡上才第一次出现 \"GLOW\""
+  ],
+  "busy": [
+   "busy-01 [P1] 首页 Exercise 的 `Log` 按钮没有防抖/去重，连点两下就多出两条重复运动记录，一次 Undo 只撤一条",
+   "busy-02 [P1] Undo Snackbar 只有 6 秒，多个流程里\"看到时已经没了\"",
+   "busy-03 [P2] 第一次点 `Snap to log` 被系统相机权限弹窗打断，\"两秒记一条\"的第一印象直接破功",
+   "busy-04 [P2] 体重删除弹窗写 \"This can't be undone.\"，删完却弹出带 `Undo` 的 `Deleted`——文案与行为自相矛盾",
+   "busy-05 [P2] 补记昨天的餐，卡片上却显示\"今天此刻\"的时间（1:01 PM），像是昨天中午 13:01 吃的",
+   "busy-06 [P2] 记录面板保存体重后不停留，自动跳到下一个未记类型 `Log Exercise`，且面板内保存没有任何 Undo",
+   "busy-07 [P2] 补录入口藏在 `+` 里的日期文字上，且要过四级；首页没有任何\"昨天/补记\"的可见入口",
+   "busy-08 [P2] 睡眠未记录时的提示 `Asleep before 00:00 (after midnight)` 语义自相矛盾，busy 用户看不懂\"要几点前睡\"",
+   "busy-09 [P2] 总览里改/删一条补记记录要跨 4 个页面层级；Overview 日详情本身没有任何编辑/删除动作",
+   "busy-10 [P3] 首页 Today's log 卡片第一行是\"Choose a windowsill herb\"（香草/标本册）——对忙碌用户是噪音",
+   "busy-11 [P3] 首页内联体重步进默认 60.0 kg 占位，不动箭头就无法保存（真实体重 60.0 的用户存不进去）",
+   "busy-12 [P3] 记录面板底部 5 个类型 Tab 的顺序与首页、常见使用频率不一致；`Done` 只有小圆点",
+   "busy-13 [P3] 编辑备注对话框里键盘弹出后仍显示 IME 工具栏，`Save` 是否可点要碰运气"
+  ],
+  "a11y": [
+   "a11y-01 [P1] TalkBack 会把同一按钮读两遍：首页/记录面板存在大量同坐标重复语义节点",
+   "a11y-02 [P1] 2.0× 大字号下首页「运动」行的按钮被压扁成 ~24dp 高，触控目标反而变小",
+   "a11y-03 [P1] 多处核心控件触控目标小于 48dp（1.0× 就偏小，老人/低视力更难命中）",
+   "a11y-04 [P2] 记录面板把内部实现词「Scrim」暴露给读屏：中文读成「纱罩」、阿语「تمويه」",
+   "a11y-05 [P2] 阿拉伯语单复数语法错误：count=1 时出现「1 يوماً」「1 أيام」",
+   "a11y-06 [P2] 阿拉伯语界面数字体系混用：总览日历用阿拉伯-印度数字，其余页面用西文数字",
+   "a11y-07 [P2] 德语：单复数错误 + 英语残留（「Log」）",
+   "a11y-08 [P2] 默认字号偏小：11–12sp 的次要信息（星期首字、问候语、「Last record: Today」）对低视力用户几乎不可读",
+   "a11y-09 [P2] 2.0× 时语言选择弹窗最后一项被拦腰截断且没有滚动提示",
+   "a11y-10 [P3] 阿拉伯语重量单位不统一：「kg」与「كغ」混用",
+   "a11y-11 [P3] 德语个别用词不自然：「Guten Mittag」「Fensterbank-Kraut」「Herbarium」「Sport-Check-in」",
+   "a11y-12 [P3] 简体中文细节：半角句点做中文分句、「00:00 (次日凌晨)达成率」粘连",
+   "a11y-13 [P3] 2.0× 设置页/图表页：悬浮返回按钮遮挡滚动内容，底部卡片被压住",
+   "a11y-14 [P3] 浅色模式对比度：三级文字压 sunken 底只有 4.35:1（低于 WCAG AA 4.5）",
+   "a11y-15 [P3] 体重编辑弹窗：输入框缺少「Weight」可访问名称"
+  ],
+  "privacy": [
+   "privacy-01 [P1] “导出”其实只是“分享到别的 App”，没有保存到本机的明确出口；取消分享也没有任何反馈",
+   "privacy-02 [P1] “已备份”状态在文件刚生成到临时目录时就打上，取消分享/从未保存也算已备份；设置里也看不到“上次备份时间”",
+   "privacy-03 [P1] “Clear all data” 不彻底：名字/偏好设置保留，系统权限（相机、Health Connect 读取）也保持已授权",
+   "privacy-04 [P1] 备份 ZIP 是明文（data.json 含全部健康记录 + 原始照片），面板把文件递给 Drive/Gmail 时没有任何“未加密”提示",
+   "privacy-05 [P1] “Import from another phone → Restore from a backup” 没有任何确认/预览，直接合并并覆盖已有偏好",
+   "privacy-06 [P2] 清空后 Storage stats 的 Database 仍是 92.0 KB（0 条记录、0 张照片），像是“没清干净”",
+   "privacy-07 [P2] 含 data.json 但不是 Glow 结构的 ZIP，错误提示说“data.json is missing”",
+   "privacy-08 [P2] 损坏的 .xlsx 直接把英文开发异常吐给用户且被截断",
+   "privacy-09 [P2] 首次打开相机时没有任何 App 内的权限说明；系统弹窗直接问“拍照和录制视频”",
+   "privacy-10 [P2] “Import from another phone” 说明文案的关键句有歧义",
+   "privacy-11 [P2] 有两个导入入口、行为不一致（一个要确认，一个直接导入）",
+   "privacy-12 [P2] Health Connect：授权后系统权限在“Turn off”与“Clear all data”后都不收回，且 App 无撤销指引；Privacy 页也完全没提 Health Connect",
+   "privacy-13 [P2] Privacy 说明页是一段静态宣言：缺少权限清单、完整政策入口、加密/分享提醒，且有重复",
+   "privacy-14 [P2] Manifest 申请了 `READ_MEDIA_IMAGES`，但产品承诺“走系统照片选择器、不申请存储权限”",
+   "privacy-15 [P3] 导入结果只报“Imported 4 records”，没有冲突/覆盖说明，也不显示备份来源信息",
+   "privacy-16 [P3] 备份文件名用毫秒时间戳且带用户名，不好辨认、改真名后外泄",
+   "privacy-17 [P3] 清空数据的第一次确认框说“Consider exporting a backup first”，却没有导出按钮"
+  ],
+  "fitness": [
+   "fitness-01 [P1] 「天」维度指标只有 Yes/No，减重目标 62 天倒计时却没有任何\"按计划推进\"的速度反馈",
+   "fitness-02 [P1] 首页断食卡片标题被截断成 \"Eating win...\"，\"in 6h 40m\" 与 \"Starts at 20:00\" 两个时间概念容易混淆",
+   "fitness-03 [P2] 两张体重趋势图都看不到「目标 72.0 kg」在哪，且 Weight 页与 Charts 页同一份数据画法/标签不一致",
+   "fitness-04 [P2] 点 \"Workout check-in\" 没有任何输入步骤就直接落库一条无内容运动记录，卡片上只有标题+大片空白相册区",
+   "fitness-05 [P2] 断食快速结束时进度显示 \"0 days reached\"、无任何解释——「断食达标」没进 Goal progress 的达标率体系",
+   "fitness-06 [P2] 进食窗口期一拍餐就\"自动结束断食\"，snackbar 只说 \"Logged Breakfast · fast ended\"，没有 Undo 断食、也没有解释哪条规则触发",
+   "fitness-07 [P2] Name 编辑：点字段后光标停在文本中段、删除从中间挖字，直接输入把 \"Leo\" 变成 \"LeoFriend\"",
+   "fitness-08 [P2] 首页 Weight 卡片目标区右上角的胶囊标签几乎读不出字（浅粉底 + 浅珊瑚字），只剩一个空的粉色药丸",
+   "fitness-09 [P3] 首次记录体重前 Adjust 的默认值是 60.0 kg，且没有\"上一次体重/常用范围\"提示",
+   "fitness-10 [P3] 从记录面板补录历史日期时，体重自动回填\"最新体重\"而不是同级日期（提示文字说 \"the latest weight is filled in\"），语义可再明确",
+   "fitness-11 [P3] Charts → Weight trend 的 7D/30D/90D/All 切换后页面文本/图完全不变（Stats 仍是同一组），也没有范围说明",
+   "fitness-12 [P3] Overview List view 里 12-15、12-13 只显示体重，但同一天 Sleep/Water 未记录的图标（空心）也画出来，看起来像\"记录过但未达成\"",
+   "fitness-13 [P3] Goal progress 的达标率用\"有记录的天数\"作分母，表面 100% 会误导；记录前后切换有 \"29 other days not logged\"",
+   "fitness-14 [P3] Share 分享卡的默认文案 \"My health check-ins #Glow\" 与卡片内容（体重、达标率）不匹配，且无\"遮住体重\"以外的细粒度隐私控制",
+   "fitness-15 [P3] 断食设置弹窗：时长联动是对的，但时间轴看不出哪段是断食/进食，\"跨天\"只靠 \"Next day 12:00\" 文字",
+   "fitness-16 [P3] 拍照记餐/运动没有\"确认/类别\"反馈，直接回首页；两秒内的照片无法补备注，只能去详情页三点菜单",
+   "fitness-17 [P3] Overview 日历点击已过去日期 12-15，选中态/详情切换可见但 12-13 与 12-15 的圆环只有\"体重\"一种标记，日历上无法看出哪天记了哪几项"
+  ],
+  "designer": [
+   "designer-01 [P1] 首页顶部四个功能入口只有 28px 线框图标、无文字无分组，前两个语义歧义最大",
+   "designer-02 [P1] 首页五行\"今日记录\"的右侧操作层级混乱：每行结尾控件样式各不相同，且有 3 种大小写/文案规则",
+   "designer-03 [P1] 首页第一屏\"香草\"区块占 260px 高、强视觉重量，却没有说明它和\"今天记了吗\"的关系；空状态文案是一句术语墙",
+   "designer-04 [P1] 首页底部主按钮是一颗 817×152 的珊瑚色长胶囊，但最常用的 5 个 1-tap 操作都在它上面；同时二级页全部把返回键放在左下角",
+   "designer-05 [P1] 分享卡的\"四个指标格子\"和\"体重\"卡片上下关系倒置；未记录项在分享图上显示为灰色 \"Not recorded / Early sleep\" 两行，发给朋友像失败截图",
+   "designer-06 [P1] 深色模式没有真正的\"暖调暗色\"层级：卡片/背景/文字挤在同一亮度区间，分享页在白卡与深底间割裂",
+   "designer-07 [P1] 中文环境下多处文案不自然 + 半角标点混入中文",
+   "designer-08 [P2] 记录面板还是\"点一行即提交\"：Sleep/Water 点卡片会立刻记录并关面板，没有二次确认也没有可见的\"已选\"状态",
+   "designer-09 [P2] 记录面板默认落在 Exercise 而不是 Weight（点 `+` 进入时），类型 tab 的\"已完成\"只有一个 5px 小圆点",
+   "designer-10 [P2] 记录面板的日期选择器是 Material 默认样式，和品牌视觉割裂；\"只读到今天\" 的下个月按钮是禁用灰但没有说明",
+   "designer-11 [P2] Charts 的 \"Goal progress\" 页信息密度过高、术语拗口且空数据时显得像\"考卷\"",
+   "designer-12 [P2] 体重趋势图只有一个点时仍显示\"统计卡\"，Low/Avg/High 三个数字重复同一个 61.0 kg",
+   "designer-13 [P2] Overview 列表视图 5 行指标全部挤在一行小字，无层级",
+   "designer-14 [P2] Overview 日历：日历区域只有 2 周可见，顶部 \"December 2026\" 与 \"Week\" 按钮关系不明，日期格子只有 6 行就截断",
+   "designer-15 [P2] Meals 页摄影图和照片查看页的卡片/尺寸/返回逻辑不一致",
+   "designer-16 [P2] \"More actions\" 底部菜单样式（深色下）：图标/文字对齐差异、红色 Delete 无分隔",
+   "designer-17 [P2] Settings 信息架构：说明性文案太长、行高不一致，且\"深色模式 | 深色模式\"重复",
+   "designer-18 [P2] Settings 底部 \"About\" 卡片：App 图标是文字块 \"Glow\" 和 \"您的个人健康记录助手 | 数据隐私是第一要务\" 竖线分词，缺版本号旁更新入口",
+   "designer-19 [P2] 主题切换无过渡动效（瞬间闪变），且切回首页时首页入场动画（淡入+上滑，320ms）每次都重播",
+   "designer-20 [P2] 份量、时间、微小数字的 NumberFormatted 精度问题",
+   "designer-21 [P2] 首页体重概览卡（空数据）\"No data yet | Log first weight\" 占 312px 大卡，信息量不足以配得上这个体量",
+   "designer-22 [P2] 记录面板 Exercise 的相册/打卡双按钮并排，但被偷懒做成等宽 472/471：\"Library\" 是个空心图标按钮，\"Workout check-in\" 是文字，视觉上像两个同等重要的操作，主次混乱",
+   "designer-23 [P2] 空状态缺少\"下一步该做什么\"的明确 CTA，多页只有说明文字",
+   "designer-24 [P3] 语言选择器是标准 Material ListTile 弹窗，选中态用 radio 边框过细，且可见的 10 余种语言一屏排不开、无搜索/无常用置顶",
+   "designer-25 [P3] 深色模式弹窗：\"Choose a theme\" 用的是 3 个等宽 ListTile，缺少对当前选中的清晰指示",
+   "designer-26 [P3] 香草选择面板的刻度 0/3/10/19/30 没有任何单位或图例，且\"它会这样长大 · 罗勒\"下面没有说明",
+   "designer-27 [P3] 记录面板日期字体（中文 285px 宽）与标题 \"记体重\"（151px）同一行左边齐但高度差明显；日期可点但无 chevron/下划线提示"
+  ]
+ }
+}

@@ -82,37 +82,65 @@ class MealRepository {
 
   /// 删除饮食记录（同时删除关联的图片文件）
   Future<void> deleteRecord(String id) async {
-    // 先获取记录以获取图片路径
+    final record = await getRecordById(id);
+    await deleteRecordKeepingImage(id);
+    await deleteImageIfOrphaned(id, record?.imagePath ?? '');
+  }
+
+  /// 只删数据库行、保留图片文件。
+  ///
+  /// 给「删除后可撤销」用：调用方先保留 [MealRecord] 快照，若用户点了撤销，
+  /// 直接用 [restoreRecord] 写回；若用户没有撤销（撤销窗口已过），
+  /// 再调用 [deleteImageIfOrphaned] 清理图片文件。
+  Future<void> deleteRecordKeepingImage(String id) async {
+    await _db.delete(_tableName, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// 按 id 取单条记录（不存在返回 null）。
+  Future<MealRecord?> getRecordById(String id) async {
     final maps = await _db.query(
       _tableName,
       where: 'id = ?',
       whereArgs: [id],
       limit: 1,
     );
-    
-    if (maps.isNotEmpty && !kIsWeb) {
-      final record = MealRecord.fromMap(maps.first);
-      // 删除图片文件
-      await _fileService.deleteImage(record.imagePath);
-    }
-    
-    // 删除数据库记录
-    await _db.delete(_tableName, where: 'id = ?', whereArgs: [id]);
+    return maps.isEmpty ? null : MealRecord.fromMap(maps.first);
   }
 
-  /// 获取日期范围内的饮食记录
+  /// 清理已删除记录的图片文件：记录已被撤销恢复（行还在）则什么也不做。
+  Future<void> deleteImageIfOrphaned(String id, String imagePath) async {
+    if (kIsWeb) return;
+    if (imagePath.isEmpty) return; // 文字快记 / 无图打卡没有文件
+    final maps = await _db.query(
+      _tableName,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (maps.isNotEmpty) return; // 已被恢复，文件要留着
+    await _fileService.deleteImage(imagePath);
+  }
+
+  /// 把删除前的记录原样写回（含原 id 与时间戳），用于撤销删除。
+  Future<void> restoreRecord(MealRecord record) async {
+    await _db.insert(_tableName, record.toMap());
+  }
+
+  /// 获取日期范围内的饮食记录（使用 SQL 索引查询）
   Future<List<MealRecord>> getRecordsInRange(
     DateTime startDate,
     DateTime endDate,
   ) async {
     final startStr = AppDateUtils.dateToString(startDate);
     final endStr = AppDateUtils.dateToString(endDate);
-    
-    final allRecords = await getAllRecords();
-    return allRecords
-        .where((r) => r.date.compareTo(startStr) >= 0 && r.date.compareTo(endStr) <= 0)
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+
+    final maps = await _db.query(
+      _tableName,
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [startStr, endStr],
+      orderBy: 'date ASC',
+    );
+    return maps.map((map) => MealRecord.fromMap(map)).toList();
   }
 
   /// 获取指定日期和餐别的记录
@@ -126,8 +154,7 @@ class MealRepository {
 
   /// 获取记录总数
   Future<int> getRecordCount() async {
-    final records = await getAllRecords();
-    return records.length;
+    return _db.countRows(_tableName);
   }
 
   /// 根据 id 更新饮食记录的餐别（不依赖内存中的今日数据）
@@ -140,7 +167,7 @@ class MealRepository {
     );
 
     if (maps.isEmpty) {
-      throw Exception('记录不存在');
+      throw StateError('Record not found');
     }
 
     final record = MealRecord.fromMap(maps.first);
@@ -169,13 +196,44 @@ class MealRepository {
     );
 
     if (maps.isEmpty) {
-      throw Exception('记录不存在');
+      throw StateError('Record not found');
     }
 
     final record = MealRecord.fromMap(maps.first);
     final updatedRecord = record.copyWith(
       healthTag: tag,
       clearHealthTag: tag == null,
+      updatedAt: DateTime.now(),
+    );
+
+    await _db.update(
+      _tableName,
+      updatedRecord.toMap(),
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+
+    return updatedRecord;
+  }
+
+  /// 更新饮食记录备注
+  Future<MealRecord> updateNote(String id, String? note) async {
+    final maps = await _db.query(
+      _tableName,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (maps.isEmpty) {
+      throw StateError('Record not found');
+    }
+
+    final trimmed = note?.trim() ?? '';
+    final record = MealRecord.fromMap(maps.first);
+    final updatedRecord = record.copyWith(
+      note: trimmed.isEmpty ? null : trimmed,
+      clearNote: trimmed.isEmpty,
       updatedAt: DateTime.now(),
     );
 
@@ -200,7 +258,7 @@ class MealRepository {
   Future<Map<String, int>> getLast30DaysStatsByType(MealType mealType) async {
     final now = DateTime.now();
     final endDate = DateTime(now.year, now.month, now.day);
-    final startDate = endDate.subtract(const Duration(days: 29));
+    final startDate = DateTime(now.year, now.month, now.day - 29);
 
     final allRecords = await getRecordsInRange(startDate, endDate);
 

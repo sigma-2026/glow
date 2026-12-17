@@ -161,13 +161,29 @@ class DatabaseService {
   // ==================== 跨平台 API ====================
   
   /// 插入数据
-  Future<int> insert(String table, Map<String, dynamic> values) async {
+  Future<int> insert(
+    String table,
+    Map<String, dynamic> values, {
+    ConflictAlgorithm conflictAlgorithm = ConflictAlgorithm.replace,
+  }) async {
     if (kIsWeb) {
-      _webStorage[table]?.add(Map<String, dynamic>.from(values));
+      final list = _webStorage[table];
+      if (list != null && conflictAlgorithm == ConflictAlgorithm.abort) {
+        final date = values['date'];
+        final hasDateConflict = date != null &&
+            (table == 'weight_records' ||
+                table == 'sleep_records' ||
+                table == 'water_records') &&
+            list.any((row) => row['date'] == date);
+        if (hasDateConflict || list.any((row) => row['id'] == values['id'])) {
+          throw StateError('Unique constraint failed for $table');
+        }
+      }
+      list?.add(Map<String, dynamic>.from(values));
       return 1;
     }
     final db = await database;
-    return await db.insert(table, values, conflictAlgorithm: ConflictAlgorithm.replace);
+    return await db.insert(table, values, conflictAlgorithm: conflictAlgorithm);
   }
   
   /// 批量插入数据（用于数据恢复）
@@ -231,6 +247,14 @@ class DatabaseService {
     for (final table in tables) {
       await clearTable(table);
     }
+    // 清空后 VACUUM：不回收已删除行占用的页，数据库文件和备份/设备
+    // 存储统计会一直停留在清空之前的大小。
+    if (!kIsWeb) {
+      try {
+        final db = await database;
+        await db.execute('VACUUM');
+      } catch (_) {}
+    }
   }
   
   /// 查询数据
@@ -269,31 +293,80 @@ class DatabaseService {
     return await db.query(table, columns: columns, where: where, whereArgs: whereArgs, orderBy: orderBy, limit: limit);
   }
   
-  /// 获取所有表的记录数统计
+  /// 获取所有表的记录数统计（使用 COUNT(*) 避免全表加载）
   Future<Map<String, int>> getRecordCounts() async {
     final tables = ['weight_records', 'sleep_records', 'water_records', 'meal_records', 'exercise_records'];
     final counts = <String, int>{};
-    
-    for (final table in tables) {
-      final records = await query(table);
-      counts[table] = records.length;
+
+    if (kIsWeb) {
+      for (final table in tables) {
+        counts[table] = _webStorage[table]?.length ?? 0;
+      }
+      return counts;
     }
-    
+
+    final db = await database;
+    for (final table in tables) {
+      counts[table] = Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM $table'),
+          ) ??
+          0;
+    }
+
     return counts;
   }
-  
-  /// 简单的 where 条件匹配（仅支持 = 和 AND）
+
+  /// 单表记录总数
+  Future<int> countRows(String table, {String? where, List<Object?>? whereArgs}) async {
+    if (kIsWeb) {
+      var list = _webStorage[table] ?? const [];
+      if (where != null && whereArgs != null) {
+        list = list.where((item) => _matchWhere(item, where, whereArgs)).toList();
+      }
+      return list.length;
+    }
+    final db = await database;
+    final sql = where == null
+        ? 'SELECT COUNT(*) FROM $table'
+        : 'SELECT COUNT(*) FROM $table WHERE $where';
+    return Sqflite.firstIntValue(await db.rawQuery(sql, whereArgs)) ?? 0;
+  }
+
+  /// 简单的 where 条件匹配（支持 =、>=、<=、IN (...) 和 AND）
   bool _matchWhere(Map<String, dynamic> item, String? where, List<Object?>? whereArgs) {
     if (where == null || whereArgs == null) return true;
-    // 解析简单的 "field = ?" 格式
-    final conditions = where.split(' AND ');
+    final conditions = where.split(RegExp(r'\s+AND\s+', caseSensitive: false));
     int argIndex = 0;
-    for (final condition in conditions) {
-      final parts = condition.trim().split(' = ');
-      if (parts.length == 2 && parts[1].trim() == '?') {
-        final field = parts[0].trim();
+    for (final rawCondition in conditions) {
+      final condition = rawCondition.trim();
+      final inMatch = RegExp(r'^(\w+)\s+IN\s*\(([^)]+)\)$', caseSensitive: false)
+          .firstMatch(condition);
+      if (inMatch != null) {
+        final field = inMatch.group(1)!;
+        final placeholderCount =
+            inMatch.group(2)!.split(',').where((s) => s.trim() == '?').length;
+        final candidates = whereArgs.sublist(argIndex, argIndex + placeholderCount);
+        argIndex += placeholderCount;
+        if (!candidates.contains(item[field])) return false;
+        continue;
+      }
+      final cmpMatch = RegExp(r'^(\w+)\s*(=|>=|<=|>|<)\s*\?$').firstMatch(condition);
+      if (cmpMatch != null) {
+        final field = cmpMatch.group(1)!;
+        final op = cmpMatch.group(2)!;
         final value = whereArgs[argIndex++];
-        if (item[field] != value) return false;
+        final actual = item[field];
+        if (op == '=') {
+          if (actual != value) return false;
+        } else if (actual is Comparable && value is Comparable) {
+          final cmp = actual.compareTo(value);
+          if (op == '>=' && cmp < 0) return false;
+          if (op == '<=' && cmp > 0) return false;
+          if (op == '>' && cmp <= 0) return false;
+          if (op == '<' && cmp >= 0) return false;
+        } else {
+          return false;
+        }
       }
     }
     return true;

@@ -1,15 +1,18 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 相机：拍照记录（image_picker）-->
+    <!-- 相机：拍照记录（内置相机 / image_picker）-->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- camera 插件默认声明录音权限，本应用只拍照不录像，显式移除 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
-    <!-- 相册：Android 13+ 的系统照片选择器需要；低版本由 image_picker 走
-         Photo Picker 兼容层，同样不申请存储权限。
-         照片只写入应用私有目录（app_flutter/images/），所以不需要
-         READ/WRITE_EXTERNAL_STORAGE —— Android 10+ 写权限本身也已废弃。 -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- 相册：不声明任何存储/媒体库权限。选图统一走系统照片选择器
+         （image_picker 在 Android 13+ 用 Photo Picker，低版本走兼容层），
+         系统只把用户挑中的那一张交给本应用，应用看不到其余照片。
+         照片只写入应用私有目录（app_flutter/images/），也不需要
+         READ/WRITE_EXTERNAL_STORAGE。 -->
 
     <!-- 系统健康平台（Health Connect）：只读取体重，不写回。
          Health Connect 的权限是「按数据类型」授予的，所以必须逐个声明
@@ -39,7 +42,7 @@
          设置页的「从旧手机导入」里有一句说明和直达按钮。
          allowBackup=false 同时覆盖 Android 12+ 的 D2D 换机直传；
          如果以后想允许直传、只关云端，可以改成 allowBackup=true 加
-         android:dataExtractionRules（见 docs/backup-policy.md）。 -->
+         android:dataExtractionRules（见 docs/privacy-backup.md）。 -->
     <application
         android:label="Glow"
         android:name="${applicationName}"
@@ -61,6 +64,11 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme"
+                />
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"
                 />
 
             <intent-filter>

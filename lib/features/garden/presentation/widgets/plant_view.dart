@@ -339,7 +339,9 @@ class _WindowsillSceneState extends State<WindowsillScene>
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(GlowRadius.lg),
-                    border: Border.all(color: c.hairline),
+                    border: Border.all(
+                      color: widget.forceLight ? GlowColors.hairline : c.hairline,
+                    ),
                   ),
                 ),
               ),

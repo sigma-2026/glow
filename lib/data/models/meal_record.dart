@@ -68,9 +68,8 @@ class MealRecord {
   /// 获取有效的健康标签（考虑自动判定规则）
   HealthTag get effectiveTag => HealthTagUtils.getMealRecordTag(this);
 
-  /// 是否需要手动打标（早午晚餐需要）
-  bool get needsManualTag =>
-      mealType != MealType.snack && mealType != MealType.beverage;
+  /// 所有餐别均支持手动调整健康标签（零食/饮料默认为 ✗，可改为 ✓/○）
+  bool get needsManualTag => true;
 
   /// 复制并修改
   MealRecord copyWith({
@@ -79,6 +78,7 @@ class MealRecord {
     MealType? mealType,
     String? imagePath,
     String? note,
+    bool clearNote = false,
     HealthTag? healthTag,
     bool clearHealthTag = false,
     DateTime? createdAt,
@@ -89,7 +89,7 @@ class MealRecord {
       date: date ?? this.date,
       mealType: mealType ?? this.mealType,
       imagePath: imagePath ?? this.imagePath,
-      note: note ?? this.note,
+      note: clearNote ? null : (note ?? this.note),
       healthTag: clearHealthTag ? null : (healthTag ?? this.healthTag),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

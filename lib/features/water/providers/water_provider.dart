@@ -49,9 +49,11 @@ class WaterNotifier extends StateNotifier<AsyncValue<WaterRecord?>> {
     _loadTodayRecord();
   }
 
-  Future<void> _loadTodayRecord() async {
+  Future<void> _loadTodayRecord({bool silent = false}) async {
     try {
-      state = const AsyncValue.loading();
+      if (!silent && !state.hasValue) {
+        state = const AsyncValue.loading();
+      }
       final record = await _repository.getTodayRecord();
       state = AsyncValue.data(record);
     } catch (e, st) {
@@ -61,7 +63,8 @@ class WaterNotifier extends StateNotifier<AsyncValue<WaterRecord?>> {
 
   /// 刷新数据
   Future<void> refresh() async {
-    await _loadTodayRecord();
+    await _loadTodayRecord(silent: true);
+    _ref.invalidate(todayWaterProvider);
     _ref.invalidate(allWaterRecordsProvider);
     _ref.invalidate(waterLast30DaysStatsProvider);
     _ref.invalidate(waterAchievementRateProvider);
@@ -75,14 +78,56 @@ class WaterNotifier extends StateNotifier<AsyncValue<WaterRecord?>> {
     WidgetBridge.refresh();
   }
 
-  /// 保存饮水打卡
+  /// 保存饮水打卡（乐观更新）
   Future<void> saveWater(String date, bool isEnoughWater) async {
+    final previous = state;
+    final isToday = date == AppDateUtils.today;
+    if (isToday) {
+      final now = DateTime.now();
+      final existing = previous.valueOrNull;
+      state = AsyncValue.data(
+        existing?.copyWith(isEnoughWater: isEnoughWater, updatedAt: now) ??
+            WaterRecord(
+              id: 'pending_${now.microsecondsSinceEpoch}',
+              date: date,
+              isEnoughWater: isEnoughWater,
+              createdAt: now,
+              updatedAt: now,
+            ),
+      );
+    }
     try {
       await _repository.saveRecord(date, isEnoughWater);
       await refresh();
     } catch (e) {
+      if (isToday) {
+        state = previous;
+      }
       rethrow;
     }
+  }
+
+  /// 删除饮水记录
+  Future<void> deleteWater(String id) async {
+    await _repository.deleteRecord(id);
+    await refresh();
+  }
+
+  /// 恢复今日饮水到指定历史快照（用于 1-tap 撤销）
+  Future<void> restoreToday(WaterRecord? previous) async {
+    await restoreDate(AppDateUtils.today, previous);
+  }
+
+  /// 把 [date] 的饮水打卡恢复到写入前的快照（null = 原本没有记录）
+  Future<void> restoreDate(String date, WaterRecord? previous) async {
+    final current = await _repository.getRecordByDate(date);
+    if (current != null) {
+      await _repository.deleteRecord(current.id);
+    }
+    if (previous != null) {
+      await _repository.saveRecord(date, previous.isEnoughWater);
+    }
+    await refresh();
   }
 
   /// 切换今日饮水状态

@@ -94,7 +94,7 @@
   "homeGreetingAfternoon": "Good afternoon",
   "homeGreetingEvening": "Good evening",
   "homeQuickRecordTitle": "Snap to log",
-  "homeQuickRecordSubtitle": "One photo, logged in 2 seconds",
+  "homeQuickRecordSubtitle": "One photo is all it takes",
   "homeTodayRecords": "Today's log",
   "homeRecordsWithPhoto": "{count, plural, =1{{count} item · with photo} other{{count} items · with photo}}",
   "@homeRecordsWithPhoto": {
@@ -357,7 +357,7 @@
   "recordSleepSaved": "Sleep logged",
   "recordWaterSaved": "Water logged",
   "recordClose": "Close",
-  "recordToLabel": "Log to",
+  "recordToLabel": "What to log",
   "recordWeightDecreaseSemantic": "Decrease 0.1 kg",
   "recordWeightIncreaseSemantic": "Increase 0.1 kg",
   "recordWeightDecreaseHold": "Decrease weight, hold to keep adjusting",
@@ -460,14 +460,6 @@
       }
     }
   },
-  "waterLitersZh": "{value} 升",
-  "@waterLitersZh": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "settingsTitle": "Settings",
   "settingsProfile": "Profile",
   "settingsUsername": "Name",
@@ -491,9 +483,9 @@
   "settingsImportRunning": "Importing in the background. We'll let you know when it's done.",
   "settingsImportSubtitle": "Detects ZIP or Excel files automatically",
   "settingsImportFromOldPhone": "Import from another phone",
-  "settingsImportFromOldPhoneSub": "Glow keeps every record on this phone only — nothing is ever uploaded to a server. Your system backup is turned off, so moving to a new phone or losing this one means the data goes with it.\n\nIf you already have records, make a ZIP backup now. A ZIP file carries the records, your settings and the garden; import it on the new phone with “Import data”.",
+  "settingsImportFromOldPhoneSub": "Glow keeps every record on this phone only and system backup is off, so this phone’s data won’t follow you to a new one. To move: on the old phone, export a ZIP backup (Data → Export data); on the new phone, tap “Restore from a backup” and pick that file. Any records you already have on the new phone are kept, and the backup wins where the same day conflicts.",
   "settingsImportFromOldPhoneRestore": "Restore from a backup",
-  "settingsImportFromOldPhoneTileSub": "Nothing is uploaded to a server, so system backup is off — copy your data first",
+  "settingsImportFromOldPhoneTileSub": "Back up before switching phones — data stays on this phone only",
   "homeBackupNudgeTitle": "Keep a copy of your records",
   "homeBackupNudgeBody": "Glow keeps everything on this phone only, so make a ZIP backup from time to time (Settings → Export data). It takes a moment and means a lost phone won't cost you your records.",
   "commonGotIt": "Got it",
@@ -534,7 +526,7 @@
   "settingsHealthSyncReadOnlyNote": "Glow only reads. It never writes weight back to Health Connect.",
   "settingsHealthSyncNow": "Sync now",
   "settingsHealthSyncTurnOff": "Turn off",
-  "settingsHealthSyncTurnedOff": "Sync turned off. Records already imported are kept.",
+  "settingsHealthSyncTurnedOff": "Sync turned off and Health Connect access revoked. Imported records are kept.",
   "settingsHealthSyncTryAgain": "Could not sync right now. Please try again.",
   "settingsSectionLook": "Appearance",
   "settingsDarkMode": "Dark mode",
@@ -692,7 +684,7 @@
   "settingsPrivacyPoint1": "1. All data stays on your device. Nothing is uploaded to any server.",
   "settingsPrivacyPoint2": "2. Your photos live only in the app's private folder, never in your system gallery.",
   "settingsPrivacyPoint3": "3. You can export a complete backup of all your data at any time.",
-  "settingsPrivacyPoint4": "4. Glow never uploads anything to a server. System backup is turned off so that copies of your data don't leave the phone through the cloud. If you lose or replace the phone, records are gone unless you exported a ZIP backup.",
+  "settingsPrivacyPoint4": "4. System cloud backup is turned off so copies of your data don’t leave the phone through the cloud. If you lose or replace the phone, records are gone unless you exported a backup file.",
   "settingsPrivacyOutro": "You have full control over your data.",
   "settingsGotIt": "Got it",
   "settingsSectionLanguage": "Language",
@@ -785,7 +777,7 @@
       }
     }
   },
-  "chartsControlRateDays": "Control rate across {count} recorded days",
+  "chartsControlRateDays": "{count, plural, =1{Control rate for {count} recorded day} other{Control rate across {count} recorded days}}",
   "@chartsControlRateDays": {
     "placeholders": {
       "count": {
@@ -870,25 +862,21 @@
   "exportTaskImportDesc": "Parsing and importing data…",
   "exportBackupSubject": "Glow health data backup",
   "exportSpreadsheetSubject": "Glow health data spreadsheet",
-  "exportShareText": "My health records",
-  "exportBackupFileName": "{username}_health-backup_{timestamp}.zip",
+  "exportShareText": "Glow health data backup",
+  "exportBackupFileName": "Glow-backup-{datetime}.zip",
   "@exportBackupFileName": {
+    "description": "Backup ZIP filename. Uses Glow- prefix without the user name so the nickname is not leaked when sharing.",
     "placeholders": {
-      "username": {
-        "type": "String"
-      },
-      "timestamp": {
+      "datetime": {
         "type": "String"
       }
     }
   },
-  "exportSpreadsheetFileName": "{username}_health-records_{timestamp}.xlsx",
+  "exportSpreadsheetFileName": "Glow-records-{datetime}.xlsx",
   "@exportSpreadsheetFileName": {
+    "description": "Spreadsheet export filename. Uses Glow- prefix without the user name.",
     "placeholders": {
-      "username": {
-        "type": "String"
-      },
-      "timestamp": {
+      "datetime": {
         "type": "String"
       }
     }
@@ -948,13 +936,9 @@
       }
     }
   },
-  "exportParseExcelFailed": "Couldn't parse Excel: {error}",
+  "exportParseExcelFailed": "Couldn't read this Excel file. Make sure it's a valid .xlsx spreadsheet.",
   "@exportParseExcelFailed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
+    "description": "Shown when an .xlsx file cannot be parsed during import."
   },
   "exportCreateZipFailed": "Couldn't create the ZIP file",
   "exportSheetName": "Health records",
@@ -1016,10 +1000,10 @@
     }
   },
   "plantChooseTitle": "Choose a windowsill herb",
-  "plantChooseSubtitle": "It joins your herbarium when it matures — then pick the next one",
+  "plantChooseSubtitle": "It grows as you log — at 30 days it joins your collection, then pick the next one",
   "plantPlantAction": "Plant {species}",
   "plantChangeAction": "Change plant",
-  "plantChangeConfirm": "Changing plants restarts growth. The {days} days so far will be cleared.",
+  "plantChangeConfirm": "Changing plants restarts growth. {days, plural, =1{The 1 day so far will be cleared.} other{The {days} days so far will be cleared.}}",
   "plantChangeConfirmAction": "Start over",
   "plantChangeCancel": "Keep growing",
   "plantMature": "Fully grown",
@@ -1078,7 +1062,543 @@
   },
   "recordWeightAdjustFirst": "Adjust the weight first",
   "chartsLoggingDays": "Logging days over the last 30 days",
-  "recordNoWeightYet": "No weight on record yet — tap an arrow to set your weight",
+  "recordNoWeightYet": "No weight yet — tap the number to type it, or use the arrows",
   "settingsWaterGoalInvalid": "Enter a water goal greater than 0",
-  "exportBackupDamaged": "This backup file is damaged or isn't a Glow backup."
+  "exportBackupDamaged": "This backup file is damaged or isn't a Glow backup.",
+  "commonUndo": "Undo",
+  "cameraSwitchMealType": "Change meal",
+  "cameraFlash": "Flash",
+  "cameraFlip": "Flip camera",
+  "cameraUnavailable": "Camera unavailable on this device",
+  "cameraUseSystem": "System camera",
+  "homeLoggedMeal": "Logged {mealType}",
+  "@homeLoggedMeal": {
+    "placeholders": {
+      "mealType": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLoggedItem": "Logged {module}",
+  "@homeLoggedItem": {
+    "placeholders": {
+      "module": {
+        "type": "String"
+      }
+    }
+  },
+  "homeMoreRecord": "More record options",
+  "homeWeightAdjust": "Adjust",
+  "settingsLaunchCamera": "Open camera on launch",
+  "settingsLaunchCameraSub": "Jump straight to the viewfinder when opening Glow",
+  "fastingTitle": "Intermittent fasting",
+  "fastingOff": "Off",
+  "fastingPhaseFasting": "Fasting",
+  "fastingPhaseEating": "Eating window",
+  "fastingGoalReached": "Goal reached",
+  "fastingStartLabel": "Fast starts",
+  "fastingEndLabel": "Fast ends",
+  "fastingNextDayTime": "Next day {time}",
+  "@fastingNextDayTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingScheduleSummary": "{fastHours}h fast · {eatHours}h eat",
+  "@fastingScheduleSummary": {
+    "placeholders": {
+      "fastHours": {
+        "type": "String"
+      },
+      "eatHours": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingScheduleInvalid": "Fasting window must be between 1 and 23 hours",
+  "fastingDurationHm": "{hours}h {minutes}m",
+  "@fastingDurationHm": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "fastingDurationM": "{minutes}m",
+  "@fastingDurationM": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "fastingElapsedAndLeft": "{elapsed} elapsed · {left} to go",
+  "@fastingElapsedAndLeft": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingElapsedReached": "{elapsed} elapsed · Goal reached",
+  "@fastingElapsedReached": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingUntilFastStarts": "Ends in {left}",
+  "@fastingUntilFastStarts": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingStartShort": "Start fast",
+  "fastingEndShort": "End fast",
+  "fastingStartNow": "Start fasting now",
+  "fastingEndNow": "End this fast",
+  "fastingStartFromLastMeal": "Start from last meal ({time})",
+  "@fastingStartFromLastMeal": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "fastingResetSchedule": "Back to daily schedule",
+  "fastingRecent7Days": "Last 7 days · {count} completed",
+  "@fastingRecent7Days": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fastingStartedToast": "Fasting started",
+  "fastingEndedToast": "Fast ended",
+  "sleepHistory30Days": "Last 30 days · {count} reached",
+  "@sleepHistory30Days": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "waterHistory30Days": "Last 30 days · {count} reached",
+  "@waterHistory30Days": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "habitTapDayToToggle": "Tap any day to record or update",
+  "weightEmptyCta": "Log first weight",
+  "mealMenuMore": "More actions",
+  "fastingChartTitle": "Intermittent Fasting · 30 days",
+  "fastingChartCompleted": "{count, plural, =1{1 day reached} other{{count} days reached}}",
+  "@fastingChartCompleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fastingShareCompleted": "{ratio} fasting goal reached",
+  "@fastingShareCompleted": {
+    "placeholders": {
+      "ratio": {
+        "type": "String"
+      }
+    }
+  },
+  "plantHarvestAndPlantNext": "Save to herbarium & plant next",
+  "homeLoggedMealEndedFast": "Logged {mealType} · fast ended (eating ends fasting)",
+  "@homeLoggedMealEndedFast": {
+    "placeholders": {
+      "mealType": {
+        "type": "String"
+      }
+    }
+  },
+  "overviewLogThisDay": "Log this day",
+  "commonEditNote": "Edit note",
+  "commonNoteHint": "Add a note…",
+  "weightShowAll": "Show all ({count})",
+  "@weightShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weightShowLess": "Show less",
+  "shareHideWeight": "Hide weight",
+  "shareHideNotes": "Hide notes",
+  "settingsWeightUnit": "Weight unit",
+  "recordsOnDate": "{date}'s log",
+  "@recordsOnDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "cameraRetry": "Try again",
+  "habitDayUpdated": "{date}: {status}",
+  "@habitDayUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "weightAvgUnit": "Avg {unit}",
+  "@weightAvgUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "weightMaxUnit": "High {unit}",
+  "@weightMaxUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "weightMinUnit": "Low {unit}",
+  "@weightMinUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "weightDeleteBodyUnit": "{date} · {weight} {unit}\nYou can undo right after.",
+  "@weightDeleteBodyUnit": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "weight": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "weightCompareHintUnit": "{range} {change} {unit} vs. first entry in range",
+  "@weightCompareHintUnit": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      },
+      "change": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoalTargetUnit": "Target {target} {unit}",
+  "@settingsWeightGoalTargetUnit": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoalDeadlineUnit": "Target {target} {unit} · by {date}",
+  "@settingsWeightGoalDeadlineUnit": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsWeightGoalSavedUnit": "Weight goal set to {value} {unit}",
+  "@settingsWeightGoalSavedUnit": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "mealEmptyOtherDay": "No meals logged on this day",
+  "@mealEmptyOtherDay": {
+    "description": "Empty-state title on a past/future day with no meals"
+  },
+  "exerciseEmptyOtherDay": "No exercise logged on this day",
+  "@exerciseEmptyOtherDay": {
+    "description": "Empty-state title on a past/future day with no exercise"
+  },
+  "recordWeightDecreaseBy": "Decrease {value}",
+  "@recordWeightDecreaseBy": {
+    "description": "Semantic label for coarse decrease chip",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "recordWeightIncreaseBy": "Increase {value}",
+  "@recordWeightIncreaseBy": {
+    "description": "Semantic label for coarse increase chip",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "mealDeleteConfirmUndo": "Delete this meal entry? You can undo right after.",
+  "@mealDeleteConfirmUndo": {
+    "description": "Delete-confirmation body for a meal entry (undoable)"
+  },
+  "exerciseDeleteConfirmUndo": "Delete this exercise entry? You can undo right after.",
+  "@exerciseDeleteConfirmUndo": {
+    "description": "Delete-confirmation body for an exercise entry (undoable)"
+  },
+  "@plantChangeConfirm": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "exerciseLogShort": "Log",
+  "commonGoalLabel": "Goal",
+  "cameraPermissionOff": "Camera access is off",
+  "cameraPermissionOffBody": "Allow camera access in system settings, or pick a photo from your library.",
+  "cameraUnavailableBody": "Use the system camera or pick a photo from your library instead.",
+  "commonOpenSettings": "Open settings",
+  "recordLogNext": "Log next: {label}",
+  "@recordLogNext": {
+    "description": "Toast action in the quick-record sheet that switches to the next unrecorded type",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "weightGoalPaceOnTrack": "About {rate} {unit} a week · on track for {date}",
+  "@weightGoalPaceOnTrack": {
+    "description": "Goal pace line on the weight card: recent weekly rate and projected goal date",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "weightGoalPaceBehind": "About {rate} {unit} a week · {gap} {unit} behind pace",
+  "@weightGoalPaceBehind": {
+    "description": "Goal pace line on the weight card when the user is behind the needed pace",
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      },
+      "gap": {
+        "type": "String"
+      }
+    }
+  },
+  "weightGoalToGo": "Goal {target} · {left} to go",
+  "@weightGoalToGo": {
+    "description": "Caption under the weight trend chart when the goal line is off-scale",
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "weightRange90": "90D",
+  "@weightRange90": {
+    "description": "Weight chart range chip: last 90 days"
+  },
+  "chartsNeedTwoPoints": "Log one more weight to see the trend",
+  "@chartsNeedTwoPoints": {
+    "description": "Hint in the weight chart statistics card when there is only a single data point"
+  },
+  "settingsBeforeMidnight": "Asleep before midnight",
+  "@settingsBeforeMidnight": {
+    "description": "Sleep goal wording when the target time is exactly 00:00"
+  },
+  "fastingEndedShortToast": "Fast ended · under 1 hour, not counted",
+  "@fastingEndedShortToast": {
+    "description": "Toast when the user ends a fast in under 60 minutes so it is not recorded in history"
+  },
+  "fastingChartThresholdHint": "Fasts of 60+ minutes count; shorter ones are ignored",
+  "@fastingChartThresholdHint": {
+    "description": "Caption under the fasting summary bar explaining the 60-minute minimum"
+  },
+  "recordPickDate": "Backfill a past day",
+  "@recordPickDate": {
+    "description": "Helper text under the date picker in the quick-record sheet"
+  },
+  "recordPrevDay": "Previous day",
+  "@recordPrevDay": {
+    "description": "Tooltip for the step-back-one-day button in the record sheet header"
+  },
+  "recordNextDay": "Next day",
+  "@recordNextDay": {
+    "description": "Tooltip for the step-forward-one-day button in the record sheet header"
+  },
+  "weightUnitKg": "kg",
+  "@weightUnitKg": {
+    "description": "Display symbol for kilograms"
+  },
+  "weightUnitLb": "lb",
+  "@weightUnitLb": {
+    "description": "Display symbol for pounds"
+  },
+  "homeWeightLog": "Log",
+  "@homeWeightLog": {
+    "description": "Short verb on the home weight pill when today has no weight yet"
+  },
+  "recordWeightTapToType": "Tap to type",
+  "@recordWeightTapToType": {
+    "description": "Hint that tapping the weight number opens the numeric keyboard"
+  },
+  "homeWeekEmpty": "No records yet this week",
+  "@homeWeekEmpty": {
+    "description": "Sub-line of the weekly stats card when no day has any record yet"
+  },
+  "settingsExportLastBackup": "Last backup: {time}",
+  "@settingsExportLastBackup": {
+    "description": "Subtitle suffix on the Export data row showing when the last backup was made",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsExportShare": "Share",
+  "@settingsExportShare": {
+    "description": "Button in the export format option: build the file and open the system share sheet"
+  },
+  "settingsExportSaveToDevice": "Save to this device",
+  "@settingsExportSaveToDevice": {
+    "description": "Button in the export format option: let the user pick a folder and save the file there"
+  },
+  "settingsExportSavedTo": "Saved to {fileName}",
+  "@settingsExportSavedTo": {
+    "description": "Snackbar shown after a backup file was saved to the selected folder",
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsExportSaveFailed": "Couldn't save the file. Please try again.",
+  "settingsExportCancelled": "Export cancelled",
+  "@settingsExportCancelled": {
+    "description": "Snackbar when the user dismisses the share sheet or the save dialog without saving"
+  },
+  "settingsExportUnencryptedNote": "Backup files are not encrypted or password-protected — keep them somewhere safe.",
+  "@settingsExportUnencryptedNote": {
+    "description": "Caption in the export format dialog warning that exported files are not encrypted"
+  },
+  "exportBackupEmpty": "This backup doesn't contain any records.",
+  "@exportBackupEmpty": {
+    "description": "Import error when a Glow-shaped ZIP file carries no records, preferences or photos"
+  },
+  "exportShareDialogNote": "Shared files leave this phone. Choose where you send them.",
+  "settingsImportBackupFrom": "Backup made on {time}",
+  "@settingsImportBackupFrom": {
+    "description": "Line in the import result dialog showing when the imported backup was exported"
+  },
+  "settingsClearKeepsNote": "Records and photos are deleted. Your name, goals, language and other settings stay as they are.",
+  "settingsClearAlsoResetSettings": "Also reset settings to defaults",
+  "settingsClearExportFirst": "Export a backup first",
+  "@settingsClearExportFirst": {
+    "description": "Action in the clear-data confirmation dialog that opens the export dialog instead"
+  },
+  "settingsOpenSystemSettings": "App permissions",
+  "settingsClearedWithPermissions": "All data cleared. You can also review app permissions in system settings.",
+  "settingsHealthSyncTurnOffSub": "Glow will ask for Health Connect permission again next time you turn sync on. Records already imported stay in the app.",
+  "settingsPrivacyPermissionsTitle": "Permissions Glow asks for",
+  "settingsPrivacyPermCamera": "Camera — only while you take a meal or workout photo. Glow never records video or audio.",
+  "settingsPrivacyPermPhotos": "Photos — only the images you choose to import, read through the system photo picker.",
+  "settingsPrivacyPermHealthConnect": "Health Connect — optional, read-only access to weight. You can turn it off from Settings → Sync weight; access is then revoked.",
+  "settingsPrivacyExportNote": "Backup files (ZIP or Excel) are not encrypted. Where they go after you export or share them is up to you.",
+  "settingsUsernameUnset": "Tap to set a name",
+  "settingsUsernameSavedName": "Saved: {name}",
+  "@settingsUsernameSavedName": {
+    "description": "Snackbar after saving the user name, echoing the saved value",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsClearAlsoResetSettingsSub": "Name, goals, language, theme and garden go back to defaults. Health sync stays off.",
+  "weightDeleteConfirmUndo": "Delete this weight entry? You can undo right after.",
+  "mealBackfilledLabel": "Backfilled",
+  "mealUnrated": "Not rated",
+  "mealRowMenuHint": "Long-press to edit or delete",
+  "sheetDismissLabel": "Dismiss",
+  "recordCloseSheet": "Close sheet",
+  "cameraAddNote": "Add note",
+  "cameraRationaleTitle": "Glow uses the camera only for meal & workout photos",
+  "cameraRationaleBody": "Photos stay in Glow's private storage on this phone — never uploaded, never added to your gallery, and no video is recorded. The “record video” wording in the system prompt is Android's camera-permission grouping.",
+  "shareEmptyCta": "Log something first",
+  "shareCardDoneCount": "{done}/{total} logged",
+  "@shareCardDoneCount": {
+    "description": "Share card header completion count, e.g. 3/5 logged.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chartsNoSnackRecords30": "No snacks logged in the last 30 days. Log a few days to see your control rate.",
+  "chartsNoBeverageRecords30": "No drinks logged in the last 30 days. Log a few days to see your control rate.",
+  "chartsSleepAchievementRate": "Early-sleep rate",
+  "homeBrandLine": "Glow · your private health log",
+  "overviewNotRecordedYet": "Not recorded yet"
 }

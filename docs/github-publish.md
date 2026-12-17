@@ -18,7 +18,7 @@ git status --short
 
 - 历史里早期提交过 `android/local.properties`，只含本机 SDK 路径（用户名），
   不含密钥；如介意可在推送前用 `git filter-repo` 移除。
-- `LICENSE` 是 BSL 1.1，变更日期已写为 2030-12-01；如要换协议，先改这个文件。
+- `LICENSE` 是 MIT 协议。
 
 ## 1. 在 GitHub 上建空仓库
 

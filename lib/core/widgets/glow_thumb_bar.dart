@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
 
 /// 底部拇指区导航条
 ///
@@ -66,30 +67,28 @@ class _GlowBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.glowColors;
-    return Semantics(
-      button: true,
+    return GlowPressable(
       // 17 种语言下都念「返回」是最刺眼的无障碍缺陷：
       // commonBack 在每套 ARB 里都有本地化写法。
-      label: context.l10n.commonBack,
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.lightImpact();
-          Navigator.of(context).maybePop();
-        },
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: c.surface,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            Icons.arrow_back_rounded,
-            size: 22,
-            color: c.inkOnWarm,
-            // RTL 下「返回」箭头应指向右侧
-            textDirection: Directionality.of(context),
-          ),
+      semanticLabel: context.l10n.commonBack,
+      haptic: false,
+      onTap: () {
+        HapticFeedback.lightImpact();
+        Navigator.of(context).maybePop();
+      },
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: c.surface,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          Icons.arrow_back_rounded,
+          size: 22,
+          color: c.inkOnWarm,
+          // RTL 下「返回」箭头应指向右侧
+          textDirection: Directionality.of(context),
         ),
       ),
     );
@@ -102,6 +101,8 @@ class GlowPrimaryAction extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final bool enabled;
+  final Color? backgroundColor;
 
   const GlowPrimaryAction({
     super.key,
@@ -109,32 +110,52 @@ class GlowPrimaryAction extends StatelessWidget {
     required this.label,
     this.onTap,
     this.onLongPress,
+    this.enabled = true,
+    this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final active = enabled && onTap != null;
+    final c = context.glowColors;
+    return GlowPressable(
+      enabled: active,
+      semanticLabel: label,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
         height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          gradient: GlowDecorations.coralGradient,
+          gradient: active && backgroundColor == null
+              ? GlowDecorations.coralGradient
+              : null,
+          color: !active
+              ? c.sunken
+              : backgroundColor,
           borderRadius: BorderRadius.circular(28),
-          boxShadow: GlowDecorations.coralGlow(),
+          boxShadow: active ? GlowDecorations.coralGlow() : null,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 21, color: Colors.white),
+            Icon(
+              icon,
+              size: 21,
+              color: active ? Colors.white : c.inkTertiary,
+            ),
             const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: GlowFonts.display,
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: GlowFonts.display,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: active ? Colors.white : c.inkTertiary,
+                ),
               ),
             ),
           ],

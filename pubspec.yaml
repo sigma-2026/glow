@@ -23,6 +23,9 @@ dependencies:
   
   # 图片处理
   image_picker: ^1.2.0
+  # 内置极速相机：拍完即记，省掉系统相机的二次确认页；
+  # 初始化务必传 enableAudio: false，并在 AndroidManifest 移除 RECORD_AUDIO。
+  camera: ^0.10.6
   image: ^4.1.7
   flutter_image_compress: ^2.1.0
 

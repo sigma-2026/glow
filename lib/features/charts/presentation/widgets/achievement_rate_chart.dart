@@ -2,50 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
-import 'package:glow_app/core/services/preferences_service.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
+import 'package:glow_app/core/theme/glow_tokens.dart';
+import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/core/utils/number_format.dart';
+import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/sleep/providers/sleep_provider.dart';
 import 'package:glow_app/features/water/providers/water_provider.dart';
 import 'package:glow_app/features/meal/providers/meal_provider.dart';
 import 'package:glow_app/features/exercise/providers/exercise_provider.dart';
 
 /// 目标达成率图表
-class AchievementRateChart extends ConsumerStatefulWidget {
+class AchievementRateChart extends ConsumerWidget {
   const AchievementRateChart({super.key});
 
   @override
-  ConsumerState<AchievementRateChart> createState() => _AchievementRateChartState();
-}
-
-class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
-  double _sleepTargetHour = PreferencesService.defaultSleepTargetHour;
-  double _waterTargetLiters = PreferencesService.defaultWaterTargetLiters;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSettings();
-  }
-
-  Future<void> _loadSettings() async {
-    await PreferencesService.instance.init();
-    if (mounted) {
-      setState(() {
-        _sleepTargetHour = PreferencesService.instance.getSleepTargetHour();
-        _waterTargetLiters = PreferencesService.instance.getWaterTargetLiters();
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    
+    final isDark = theme.brightness == Brightness.dark;
+    final honeyColor = isDark ? GlowColors.honey : const Color(0xFF9A6B32);
+
     final sleepStats = ref.watch(sleepLast30DaysStatsProvider);
     final waterStats = ref.watch(waterLast30DaysStatsProvider);
     final snackStats = ref.watch(snackLast30DaysStatsProvider);
     final beverageStats = ref.watch(beverageLast30DaysStatsProvider);
+    final targets = ref.watch(habitTargetsProvider).valueOrNull ??
+        (sleepHour: 0.0, waterLiters: 1.0);
+    final sleepTargetText = formatSleepTargetTime(targets.sleepHour);
+    final waterTargetText = formatWaterTargetLabel(targets.waterLiters);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -76,15 +62,22 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
           ),
           const SizedBox(height: 24),
           
-          // 睡眠达成率
+          // 睡眠达成率：短标题 + 目标作副标题。
+          // 旧标题把目标时间拼进标题（「00:00 达成率」），长且读不出主题。
           Text(
-            context.l10n
-                .chartsAchievementRate(_formatSleepTarget(_sleepTargetHour)),
+            context.l10n.chartsSleepAchievementRate,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 2),
+          Text(
+            context.l10n.settingsSleepTarget(sleepTargetText),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
           sleepStats.when(
             data: (stats) => _buildPieChart(
               context,
@@ -110,15 +103,21 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
           
           const SizedBox(height: 32),
           
-          // 饮水达成率
+          // 饮水达成率：与睡眠卡同一结构（短标题 + 目标副标题）
           Text(
-            context.l10n
-                .chartsAchievementRate(_formatWaterTarget(_waterTargetLiters)),
+            context.l10n.moduleWater,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 2),
+          Text(
+            '${context.l10n.commonGoalLabel} $waterTargetText',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
           waterStats.when(
             data: (stats) => _buildPieChart(
               context,
@@ -161,9 +160,10 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
               hasDays: stats['hasDays'] ?? 0,
               noDays: stats['noDays'] ?? 0,
               trackedDays: stats['trackedDays'] ?? 0,
-              hasColor: Colors.orange,
-              noColor: Colors.green,
+              hasColor: honeyColor,
+              noColor: _achievedOf(context),
               label: context.l10n.mealTypeSnack,
+              emptyMessage: context.l10n.chartsNoSnackRecords30,
             ),
             loading: () => const SizedBox(
               height: 200,
@@ -197,9 +197,10 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
               hasDays: stats['hasDays'] ?? 0,
               noDays: stats['noDays'] ?? 0,
               trackedDays: stats['trackedDays'] ?? 0,
-              hasColor: Colors.purple,
-              noColor: Colors.green,
+              hasColor: GlowColors.sleep,
+              noColor: _achievedOf(context),
               label: context.l10n.mealTypeBeverage,
+              emptyMessage: context.l10n.chartsNoBeverageRecords30,
             ),
             loading: () => const SizedBox(
               height: 200,
@@ -237,30 +238,33 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
             label: context.l10n.moduleExercise,
           ),
 
+          if (ref.watch(fastingNotifierProvider).enabled) ...[
+            const SizedBox(height: 24),
+            _buildFastingSummaryCard(
+              context,
+              ref,
+              honeyColor: honeyColor,
+            ),
+          ],
+
           const SizedBox(height: 24),
 
           // 综合进度条
-          _buildProgressSummary(context, ref),
+          _buildProgressSummary(
+            context,
+            ref,
+            sleepTargetText: sleepTargetText,
+            waterTargetText: waterTargetText,
+            honeyColor: honeyColor,
+          ),
         ],
       ),
     );
   }
 
-  /// 饮水目标文案，与首页/快速记录保持一致（1L / 1.5L）
-  static String _formatWaterTarget(double liters) {
-    return AppLocales.current.waterLiters(AppNumberFormat.compact(liters));
-  }
-
   /// 达成 / 未达成的统一语义色（全应用一致）。
-  /// 深色模式下提亮，否则 #16A34A 压在近黑底上会发闷。
-  static Color _achievedOf(BuildContext c) =>
-      Theme.of(c).brightness == Brightness.dark
-          ? const Color(0xFF4ADE80)
-          : const Color(0xFF16A34A);
-  static Color _notAchievedOf(BuildContext c) =>
-      Theme.of(c).brightness == Brightness.dark
-          ? const Color(0xFFF87171)
-          : const Color(0xFFDC2626);
+  static Color _achievedOf(BuildContext c) => c.glowColors.chartAchieved;
+  static Color _notAchievedOf(BuildContext c) => c.glowColors.chartNotAchieved;
 
   /// 近 30 天「有记录的天数」饼图（饮食 / 运动用）。
   ///
@@ -336,7 +340,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        AppNumberFormat.percent1(
+                        AppNumberFormat.percent0(
                             tracked > 0 ? logged / tracked * 100 : 0),
                         style: theme.textTheme.headlineMedium?.copyWith(
                           fontWeight: FontWeight.bold,
@@ -396,7 +400,33 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
     final recordedDays = achieved + notAchieved;
     final achievementRate =
         recordedDays > 0 ? (achieved / recordedDays * 100) : 0.0;
-    
+
+    // 一条记录都没有时不画环、不给 0.0%、不列两条 0 天图例：
+    // 一个新用户看到的是「还没有数据」一句话，而不是一屏
+    // 零值图表。下面的空态卡占满整行。
+    if (recordedDays == 0) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.donut_large_outlined,
+                  color: colorScheme.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  context.l10n.chartsNoRecords30,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -415,43 +445,32 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                 PieChartData(
                   sectionsSpace: 2,
                   centerSpaceRadius: 35,
-                  sections: recordedDays > 0
-                      ? [
-                          if (achieved > 0)
-                            PieChartSectionData(
-                              color: achievedColor,
-                              value: achieved.toDouble(),
-                              title: '$achieved',
-                              radius: 45,
-                              titleStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          if (notAchieved > 0)
-                            PieChartSectionData(
-                              color: notAchievedColor,
-                              value: notAchieved.toDouble(),
-                              title: '$notAchieved',
-                              radius: 45,
-                              titleStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                        ]
-                      // 完全没有记录时，画一个中性的空圈，
-                      // 明确表达「还没有数据」而不是「达成率 0%」
-                      : [
-                          PieChartSectionData(
-                            color: colorScheme.surfaceContainerHighest,
-                            value: 1,
-                            title: '',
-                            radius: 45,
-                          ),
-                        ],
+                  sections: [
+                    if (achieved > 0)
+                      PieChartSectionData(
+                        color: achievedColor,
+                        value: achieved.toDouble(),
+                        title: '$achieved',
+                        radius: 45,
+                        titleStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    if (notAchieved > 0)
+                      PieChartSectionData(
+                        color: notAchievedColor,
+                        value: notAchieved.toDouble(),
+                        title: '$notAchieved',
+                        radius: 45,
+                        titleStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -464,7 +483,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                 children: [
                   // 达成率
                   Text(
-                    AppNumberFormat.percent1(achievementRate),
+                    AppNumberFormat.percent0(achievementRate),
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: achievedColor,
@@ -472,9 +491,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    recordedDays > 0
-                        ? context.l10n.chartsBasedOnDays(recordedDays)
-                        : context.l10n.chartsNoRecords30,
+                    context.l10n.chartsBasedOnDays(recordedDays),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -482,7 +499,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                   // 只有「有记录的天数 > 0」时才补这一行。
                   // 零记录时 noRecord 就等于区间总天数，
                   // 会和上面的「这 30 天还没有记录」重复说同一件事。
-                  if (noRecord > 0 && recordedDays > 0) ...[
+                  if (noRecord > 0) ...[
                     const SizedBox(height: 2),
                     Text(
                       context.l10n.chartsOtherNoRecord(noRecord),
@@ -529,9 +546,13 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          context.l10n.chartsLegendDays(label, value),
-          style: theme.textTheme.bodySmall,
+        Expanded(
+          child: Text(
+            context.l10n.chartsLegendDays(label, value),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall,
+          ),
         ),
       ],
     );
@@ -546,6 +567,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
     required Color hasColor,
     required Color noColor,
     required String label,
+    required String emptyMessage,
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -565,6 +587,31 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
               Expanded(
                 child: Text(
                   context.l10n.chartsNoMealRecords30(label),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // 记过饮食、但这 30 天从未记过该餐别（如零食/饮料）：
+    // 此时「好天」只是「没记这一天」而不是「没吃」，显示 100% 是假高分。
+    if (hasDays == 0) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.info_outline_rounded,
+                  color: colorScheme.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  emptyMessage,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -630,7 +677,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                 children: [
                   // 控制率
                   Text(
-                    AppNumberFormat.percent1(controlRate),
+                    AppNumberFormat.percent0(controlRate),
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: noColor,
@@ -660,15 +707,20 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
     );
   }
 
-  Widget _buildProgressSummary(BuildContext context, WidgetRef ref) {
+  Widget _buildProgressSummary(
+    BuildContext context,
+    WidgetRef ref, {
+    required String sleepTargetText,
+    required String waterTargetText,
+    required Color honeyColor,
+  }) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    
+
     final sleepStats = ref.watch(sleepLast30DaysStatsProvider);
     final waterStats = ref.watch(waterLast30DaysStatsProvider);
     final snackStats = ref.watch(snackLast30DaysStatsProvider);
     final beverageStats = ref.watch(beverageLast30DaysStatsProvider);
-    
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -682,7 +734,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
               ),
             ),
             const SizedBox(height: 16),
-            
+
             // 睡眠进度条
             sleepStats.when(
               data: (stats) {
@@ -694,9 +746,9 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                 return _buildProgressBar(
                   context,
                   icon: Icons.bedtime_outlined,
-                  label: _formatSleepTarget(_sleepTargetHour),
+                  label: sleepTargetText,
                   progress: rate,
-                  color: Colors.purple,
+                  color: GlowColors.sleep,
                   barColor: _achievedOf(context),
                   hasData: recorded > 0,
                 );
@@ -704,9 +756,9 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
               loading: () => const LinearProgressIndicator(),
               error: (_, __) => const SizedBox.shrink(),
             ),
-            
+
             const SizedBox(height: 16),
-            
+
             // 饮水进度条
             waterStats.when(
               data: (stats) {
@@ -718,9 +770,9 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                 return _buildProgressBar(
                   context,
                   icon: Icons.water_drop_outlined,
-                  label: _formatWaterTarget(_waterTargetLiters),
+                  label: waterTargetText,
                   progress: rate,
-                  color: Colors.cyan,
+                  color: GlowColors.water,
                   barColor: _achievedOf(context),
                   hasData: recorded > 0,
                 );
@@ -728,9 +780,9 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
               loading: () => const LinearProgressIndicator(),
               error: (_, __) => const SizedBox.shrink(),
             ),
-            
+
             const SizedBox(height: 16),
-            
+
             // 零食控制进度条
             snackStats.when(
               data: (stats) {
@@ -744,7 +796,7 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                   icon: Icons.cookie_outlined,
                   label: context.l10n.chartsSnackControl,
                   progress: rate,
-                  color: Colors.orange,
+                  color: honeyColor,
                   barColor: _achievedOf(context),
                   hasData: hasData,
                 );
@@ -768,13 +820,101 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
                   icon: Icons.local_drink_outlined,
                   label: context.l10n.chartsBeverageControl,
                   progress: rate,
-                  color: Colors.purple,
+                  color: GlowColors.sleep,
                   barColor: _achievedOf(context),
                   hasData: hasData,
                 );
               },
               loading: () => const LinearProgressIndicator(),
               error: (_, __) => const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFastingSummaryCard(
+    BuildContext context,
+    WidgetRef ref, {
+    required Color honeyColor,
+  }) {
+    final config = ref.watch(fastingNotifierProvider);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final cutoff = AppDateUtils.dateToString(
+      DateTime(today.year, today.month, today.day - 29),
+    );
+    final completed = config.history
+        .where((e) => e.reached && e.date.compareTo(cutoff) >= 0)
+        .length;
+    final enabledAt = config.enabledAt;
+    final int windowDenom;
+    if (enabledAt == null) {
+      windowDenom = 30;
+    } else {
+      final enabledDay =
+          DateTime(enabledAt.year, enabledAt.month, enabledAt.day);
+      final elapsedDays = today.difference(enabledDay).inDays + 1;
+      windowDenom = elapsedDays.clamp(1, 30);
+    }
+    final denom = completed > windowDenom ? completed : windowDenom;
+    final rate = denom > 0 ? (completed / denom).clamp(0.0, 1.0) : 0.0;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.timelapse_rounded,
+                  size: 20,
+                  color: honeyColor,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.l10n.fastingChartTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    context.l10n.fastingChartCompleted(completed),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: honeyColor,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: rate,
+                minHeight: 8,
+                backgroundColor: context.glowColors.weightSoft,
+                valueColor: AlwaysStoppedAnimation(honeyColor),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.fastingChartThresholdHint,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
             ),
           ],
         ),
@@ -793,31 +933,34 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    // 图标用模块色便于识别，进度条用语义色。
-    // 上半部分的达成率圆环已经统一成「达标绿 / 未达标红」，
-    // 下半部分原来还各用模块色（睡眠紫、饮水青、零食橙），
-    // 同一指标在同一屏出现两种颜色。
     final fillColor = barColor ?? color;
-    
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(icon, size: 20, color: color),
-                const SizedBox(width: 8),
-                Text(label, style: theme.textTheme.bodyMedium),
-              ],
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             Text(
-              // 没有任何记录时不给百分比。
-              // 零食/饮料的 rate 在 0/0 时算出 0，但显示 100%
-              // （因为 noDays 被当成「未摄入」）会变成假的高分。
               hasData
-                  ? AppNumberFormat.percent1(progress * 100)
+                  ? AppNumberFormat.percent0(progress * 100)
                   : context.l10n.commonNoData,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
@@ -840,43 +983,65 @@ class _AchievementRateChartState extends ConsumerState<AchievementRateChart> {
     );
   }
   
-  /// 格式化睡眠目标显示
-  String _formatSleepTarget(double hour) {
-    final h = hour.floor();
-    final hasHalfHour = (hour - h) >= 0.5;
-    final time = hasHalfHour
-        ? '${h.toString().padLeft(2, '0')}:30'
-        : '${h.toString().padLeft(2, '0')}:00';
-    final l10n = AppLocales.current;
-    final base = l10n.settingsBeforeTime(time);
-    // 00:xx 是「次日凌晨」，不点明会被读成当晚 0 点前。
-    if (h == 0) return '$base (${l10n.settingsAfterMidnight})';
-    return base;
-  }
 }
 
-
 /// 近 30 天「记录天数」统计（饮食 / 运动共用同一套语义）。
-///
-/// 这里关心的是「这一天有没有记过这个模块」，与餐别无关，
-/// 所以不复用按餐别统计的 snack/beverage provider。
 final mealLoggingStatsProvider =
     FutureProvider<Map<String, int>>((ref) async {
   final all = await ref.watch(allMealRecordsProvider.future);
-  return _loggingDaysStats(all.map((r) => r.date).toSet());
+  final summaries = await ref.watch(allDailySummariesProvider.future);
+  final fasting = ref.watch(fastingNotifierProvider);
+  return _loggingDaysStats(
+    moduleDates: {for (final r in all) r.date},
+    summaryDates: {
+      for (final s in summaries)
+        if (s.hasAnyRecord) s.date,
+    },
+    fastingDates: fasting.enabled
+        ? {for (final e in fasting.history) e.date}
+        : const <String>{},
+  );
 });
 
 final exerciseLoggingStatsProvider =
     FutureProvider<Map<String, int>>((ref) async {
   final all = await ref.watch(allExerciseRecordsProvider.future);
-  return _loggingDaysStats(all.map((r) => r.date).toSet());
+  final summaries = await ref.watch(allDailySummariesProvider.future);
+  final fasting = ref.watch(fastingNotifierProvider);
+  return _loggingDaysStats(
+    moduleDates: {for (final r in all) r.date},
+    summaryDates: {
+      for (final s in summaries)
+        if (s.hasAnyRecord) s.date,
+    },
+    fastingDates: fasting.enabled
+        ? {for (final e in fasting.history) e.date}
+        : const <String>{},
+  );
 });
 
-/// 把「有记录的日期集合」折成饼图需要的三个数。
-Map<String, int> _loggingDaysStats(Set<String> dates) {
+/// 把近 30 天内「任意记录天数」与「本模块记录天数」折成饼图统计。
+Map<String, int> _loggingDaysStats({
+  required Set<String> moduleDates,
+  required Set<String> summaryDates,
+  required Set<String> fastingDates,
+}) {
+  final now = DateTime.now();
+  final cutoff = AppDateUtils.dateToString(
+    DateTime(now.year, now.month, now.day - 29),
+  );
+  bool inWindow(String d) => d.compareTo(cutoff) >= 0;
+
+  final logged30 = moduleDates.where(inWindow).toSet();
+  final tracked30 = <String>{
+    ...summaryDates.where(inWindow),
+    ...fastingDates.where(inWindow),
+    ...logged30,
+  };
+  final missing = (tracked30.length - logged30.length).clamp(0, tracked30.length);
   return {
-    'hasDays': dates.length,
-    'noDays': 0,
-    'trackedDays': dates.length,
+    'hasDays': logged30.length,
+    'noDays': missing,
+    'trackedDays': tracked30.length,
   };
 }

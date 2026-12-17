@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:archive/archive.dart';
 import 'package:excel/excel.dart' as old_excel;
@@ -10,11 +9,13 @@ import 'package:path/path.dart' as path;
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
+import 'package:intl/intl.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/services/database_service.dart';
 import 'package:glow_app/core/services/file_service.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
 import 'package:glow_app/core/services/background_task_service.dart';
+import 'package:glow_app/core/utils/weight_unit.dart';
 
 /// 导出格式
 ///
@@ -69,41 +70,91 @@ class _ZipImportParams {
   _ZipImportParams(this.zipBytes);
 }
 
+/// Isolate 内校验错误码（回到主 Isolate 再映射为当前语言文案，避免后台 Isolate 找不到 AppLocales）
+enum _IsolateErrorCode {
+  zipEncodeFailed,
+  zipNoData,
+  zipNotOurs,
+  zipDamaged,
+  excelParseFailed,
+}
+
 /// ZIP 导入结果
 class _ZipImportResult {
   final bool success;
-  final String message;
+  final _IsolateErrorCode? errorCode;
   final Map<String, dynamic>? data;
   final List<_ImageFileData> imageFiles;
-  
+
   _ZipImportResult({
     required this.success,
-    required this.message,
+    this.errorCode,
     this.data,
     this.imageFiles = const [],
+  });
+}
+
+/// Excel 导出参数（纯可跨 Isolate 传递的数据 + 已本地化的表头/单元格文案）
+class _ExcelExportParams {
+  final List<String> sortedDates;
+  final Map<String, Map<String, dynamic>> weightByDate;
+  final Map<String, Map<String, dynamic>> sleepByDate;
+  final Map<String, Map<String, dynamic>> waterByDate;
+  final Map<String, List<Map<String, dynamic>>> mealsByDate;
+  final Map<String, List<Map<String, dynamic>>> exercisesByDate;
+  final Map<String, Uint8List> imageBytesByPath;
+  final String sheetName;
+  final List<String> headers;
+  final String cellRecorded;
+  final String cellWaterOk;
+  final String cellWaterLow;
+  final String cellSleepEarly;
+  final String cellSleepLate;
+  final String outputPath;
+  final bool isPoundUnit;
+
+  _ExcelExportParams({
+    required this.sortedDates,
+    required this.weightByDate,
+    required this.sleepByDate,
+    required this.waterByDate,
+    required this.mealsByDate,
+    required this.exercisesByDate,
+    required this.imageBytesByPath,
+    required this.sheetName,
+    required this.headers,
+    required this.cellRecorded,
+    required this.cellWaterOk,
+    required this.cellWaterLow,
+    required this.cellSleepEarly,
+    required this.cellSleepLate,
+    required this.outputPath,
+    required this.isPoundUnit,
   });
 }
 
 /// Excel 导入参数
 class _ExcelImportParams {
   final Uint8List excelBytes;
-  
+
   _ExcelImportParams(this.excelBytes);
 }
 
 /// Excel 导入结果
 class _ExcelImportResult {
   final bool success;
-  final String message;
+  final _IsolateErrorCode? errorCode;
+  final String? errorDetail;
   final List<Map<String, dynamic>> weightRecords;
   final List<Map<String, dynamic>> sleepRecords;
   final List<Map<String, dynamic>> waterRecords;
   final List<Map<String, dynamic>> mealRecords;
   final List<Map<String, dynamic>> exerciseRecords;
-  
+
   _ExcelImportResult({
     required this.success,
-    required this.message,
+    this.errorCode,
+    this.errorDetail,
     this.weightRecords = const [],
     this.sleepRecords = const [],
     this.waterRecords = const [],
@@ -147,28 +198,28 @@ class ExportService {
     
     // 编码为 ZIP
     final zipData = ZipEncoder().encode(archive);
-    
+
     if (zipData == null) {
-      throw Exception(AppLocales.current.exportCreateZipFailed);
+      throw StateError(_IsolateErrorCode.zipEncodeFailed.name);
     }
-    
+
     // 保存 ZIP 文件
     final zipFile = File(params.outputPath);
     zipFile.writeAsBytesSync(zipData);
-    
+
     return params.outputPath;
   }
-  
+
   /// 在 Isolate 中解码 ZIP
   static _ZipImportResult _decodeZipInIsolate(_ZipImportParams params) {
     try {
       // 解压 ZIP
       final archive = ZipDecoder().decodeBytes(params.zipBytes);
-      
+
       // 查找 data.json
       ArchiveFile? dataFile;
       final imageFiles = <_ImageFileData>[];
-      
+
       for (final file in archive) {
         if (file.name == 'data.json') {
           dataFile = file;
@@ -179,30 +230,29 @@ class ExportService {
           ));
         }
       }
-      
+
       if (dataFile == null) {
         return _ZipImportResult(
           success: false,
-          message: AppLocales.current.exportInvalidZipNoData,
+          errorCode: _IsolateErrorCode.zipNoData,
         );
       }
-      
+
       // 解析 JSON
       final jsonString = utf8.decode(dataFile.content as List<int>);
       final Map<String, dynamic> exportData = json.decode(jsonString);
-      
+
       // 验证数据格式（兼容旧版 sigma_body）
       final appName = exportData['appName'];
       if (appName != 'glow_app' && appName != 'sigma_body') {
         return _ZipImportResult(
           success: false,
-          message: AppLocales.current.exportInvalidZipNotOurs,
+          errorCode: _IsolateErrorCode.zipNotOurs,
         );
       }
-      
+
       return _ZipImportResult(
         success: true,
-        message: '',
         data: exportData,
         imageFiles: imageFiles,
       );
@@ -210,9 +260,7 @@ class ExportService {
       debugPrint('ZIP 解析失败：$e');
       return _ZipImportResult(
         success: false,
-        // 面向用户：不把 FormatException 之类的原始异常抛到界面上。
-        // 细节留在上面的 debugPrint，方便开发者排查。
-        message: AppLocales.current.exportBackupDamaged,
+        errorCode: _IsolateErrorCode.zipDamaged,
       );
     }
   }
@@ -372,13 +420,8 @@ class ExportService {
         }
       }
       
-      final totalRecords = weightRecords.length + sleepRecords.length + 
-                           waterRecords.length + mealRecords.length + 
-                           exerciseRecords.length;
-      
       return _ExcelImportResult(
         success: true,
-        message: AppLocales.current.exportParsedCount(totalRecords),
         weightRecords: weightRecords,
         sleepRecords: sleepRecords,
         waterRecords: waterRecords,
@@ -388,7 +431,8 @@ class ExportService {
     } catch (e) {
       return _ExcelImportResult(
         success: false,
-        message: AppLocales.current.exportParseExcelFailed(e.toString()),
+        errorCode: _IsolateErrorCode.excelParseFailed,
+        errorDetail: e.toString(),
       );
     }
   }
@@ -436,7 +480,16 @@ class ExportService {
       final v = sheet.row(i).isNotEmpty ? sheet.row(i)[0]?.value : null;
       if (v != null && looksLikeDate(v.toString().trim())) dateLikeRows++;
     }
-    if (dateLikeRows < 2) return null;
+    // 即使只记了 1 天也要允许重新导入
+    if (dateLikeRows < 1) return null;
+
+    // 检测体重表头是否标注了 lb 单位（默认按 kg 处理）
+    final weightHeader = sheet.maxRows > 0 && sheet.row(0).length > 1
+        ? (sheet.row(0)[1]?.value?.toString().toLowerCase() ?? '')
+        : '';
+    final isPoundHeader = RegExp(r'\blb\b').hasMatch(weightHeader) ||
+        weightHeader.contains('(lb)') ||
+        weightHeader.contains('（lb）');
 
     final weightRecords = <Map<String, dynamic>>[];
     final sleepRecords = <Map<String, dynamic>>[];
@@ -475,13 +528,16 @@ class ExportService {
 
       // 体重：只在该日期还没有体重记录时写入（同一天多行只取第一条）
       final weightText = cell(1);
-      final weight = _parseDoubleStatic(weightText);
-      if (weight != null && weight > 0 &&
+      final parsedWeight = _parseDoubleStatic(weightText);
+      if (parsedWeight != null && parsedWeight > 0 &&
           !weightRecords.any((r) => r['date'] == currentDate)) {
+        final weightKg = isPoundHeader
+            ? WeightUnit.lb.toKg(parsedWeight)
+            : parsedWeight;
         weightRecords.add({
           'id': 'excel_weight_${baseTimestamp}_${seq++}',
           'date': currentDate,
-          'weight': weight,
+          'weight': double.parse(weightKg.toStringAsFixed(2)),
           'created_at': now,
           'updated_at': now,
           'source': 'manual',
@@ -564,21 +620,177 @@ class ExportService {
       }
     }
 
-    final total = weightRecords.length +
-        sleepRecords.length +
-        waterRecords.length +
-        mealRecords.length +
-        exerciseRecords.length;
-
     return _ExcelImportResult(
       success: true,
-      message: AppLocales.current.exportParsedCount(total),
       weightRecords: weightRecords,
       sleepRecords: sleepRecords,
       waterRecords: waterRecords,
       mealRecords: mealRecords,
       exerciseRecords: exerciseRecords,
     );
+  }
+
+  /// 在 Isolate 中构建 Syncfusion Excel 工作簿并写盘（不阻塞主线程）
+  static String _buildExcelInIsolate(_ExcelExportParams params) {
+    final workbook = xlsio.Workbook();
+    final sheet = workbook.worksheets[0];
+    sheet.name = params.sheetName;
+
+    sheet.getRangeByIndex(1, 1).columnWidth = 15;
+    sheet.getRangeByIndex(1, 2).columnWidth = 12;
+    sheet.getRangeByIndex(1, 3).columnWidth = 18;
+    sheet.getRangeByIndex(1, 4).columnWidth = 18;
+    sheet.getRangeByIndex(1, 5).columnWidth = 18;
+    sheet.getRangeByIndex(1, 6).columnWidth = 18;
+    sheet.getRangeByIndex(1, 7).columnWidth = 18;
+    sheet.getRangeByIndex(1, 8).columnWidth = 18;
+    sheet.getRangeByIndex(1, 9).columnWidth = 12;
+    sheet.getRangeByIndex(1, 10).columnWidth = 12;
+
+    final headerStyle = workbook.styles.add('headerStyle');
+    headerStyle.bold = true;
+    headerStyle.fontSize = 12;
+    headerStyle.fontColor = '#FFFFFF';
+    headerStyle.backColor = '#4A90D9';
+    headerStyle.hAlign = xlsio.HAlignType.center;
+    headerStyle.vAlign = xlsio.VAlignType.center;
+
+    final dataStyle = workbook.styles.add('dataStyle');
+    dataStyle.hAlign = xlsio.HAlignType.center;
+    dataStyle.vAlign = xlsio.VAlignType.center;
+
+    for (int col = 0; col < params.headers.length; col++) {
+      final cell = sheet.getRangeByIndex(1, col + 1);
+      cell.setText(params.headers[col]);
+      cell.cellStyle = headerStyle;
+    }
+    sheet.getRangeByIndex(1, 1).rowHeight = 25;
+
+    const mealTypeMap = {
+      'breakfast': 3,
+      'lunch': 4,
+      'dinner': 5,
+      'snack': 6,
+      'beverage': 7,
+    };
+    const imageHeight = 80.0;
+
+    int rowIndex = 2;
+    for (final date in params.sortedDates) {
+      final meals = params.mealsByDate[date] ?? const [];
+      final exercises = params.exercisesByDate[date] ?? const [];
+
+      final mealCounts = <String, int>{};
+      for (final meal in meals) {
+        final type = meal['meal_type']?.toString() ?? 'snack';
+        mealCounts[type] = (mealCounts[type] ?? 0) + 1;
+      }
+      final maxMealCount = mealCounts.values.fold(0, (a, b) => a > b ? a : b);
+      final rowsNeeded = [1, maxMealCount, exercises.length].reduce((a, b) => a > b ? a : b);
+
+      final hasImages = meals.any((m) => (m['image_path']?.toString() ?? '').isNotEmpty) ||
+          exercises.any((e) => (e['image_path']?.toString() ?? '').isNotEmpty);
+      final rowHeight = hasImages ? imageHeight + 10 : 25.0;
+
+      for (int i = 0; i < rowsNeeded; i++) {
+        sheet.getRangeByIndex(rowIndex + i, 1).rowHeight = rowHeight;
+      }
+
+      final dateCell = sheet.getRangeByIndex(rowIndex, 1);
+      dateCell.setText(date);
+      dateCell.cellStyle = dataStyle;
+
+      final weight = params.weightByDate[date];
+      if (weight != null) {
+        final weightCell = sheet.getRangeByIndex(rowIndex, 2);
+        final rawKg = (weight['weight'] as num?)?.toDouble();
+        if (rawKg != null) {
+          final display = params.isPoundUnit
+              ? WeightUnit.lb.fromKg(rawKg)
+              : rawKg;
+          weightCell.setNumber(display);
+        }
+        weightCell.cellStyle = dataStyle;
+      }
+
+      final mealsByType = <String, List<Map<String, dynamic>>>{};
+      for (final meal in meals) {
+        final type = meal['meal_type']?.toString() ?? 'snack';
+        mealsByType.putIfAbsent(type, () => []).add(meal);
+      }
+
+      for (final entry in mealsByType.entries) {
+        final colIndex = mealTypeMap[entry.key] ?? 6;
+        for (int i = 0; i < entry.value.length; i++) {
+          final meal = entry.value[i];
+          final imagePath = meal['image_path']?.toString() ?? '';
+          final cell = sheet.getRangeByIndex(rowIndex + i, colIndex);
+          final imageBytes = imagePath.isNotEmpty ? params.imageBytesByPath[imagePath] : null;
+          if (imageBytes != null) {
+            try {
+              final picture = sheet.pictures.addStream(rowIndex + i, colIndex, imageBytes);
+              picture.height = imageHeight.toInt();
+              picture.width = 100;
+            } catch (_) {
+              cell.setText(path.basename(imagePath));
+              cell.cellStyle = dataStyle;
+            }
+          } else if (imagePath.isNotEmpty) {
+            cell.setText(path.basename(imagePath));
+            cell.cellStyle = dataStyle;
+          } else {
+            cell.setText(params.cellRecorded);
+            cell.cellStyle = dataStyle;
+          }
+        }
+      }
+
+      for (int i = 0; i < exercises.length; i++) {
+        final exercise = exercises[i];
+        final imagePath = exercise['image_path']?.toString() ?? '';
+        final cell = sheet.getRangeByIndex(rowIndex + i, 8);
+        final imageBytes = imagePath.isNotEmpty ? params.imageBytesByPath[imagePath] : null;
+        if (imageBytes != null) {
+          try {
+            final picture = sheet.pictures.addStream(rowIndex + i, 8, imageBytes);
+            picture.height = imageHeight.toInt();
+            picture.width = 100;
+          } catch (_) {
+            cell.setText(path.basename(imagePath));
+            cell.cellStyle = dataStyle;
+          }
+        } else if (imagePath.isNotEmpty) {
+          cell.setText(path.basename(imagePath));
+          cell.cellStyle = dataStyle;
+        } else {
+          cell.setText(params.cellRecorded);
+          cell.cellStyle = dataStyle;
+        }
+      }
+
+      final water = params.waterByDate[date];
+      if (water != null) {
+        final waterCell = sheet.getRangeByIndex(rowIndex, 9);
+        final isEnough = water['is_enough_water'] == 1;
+        waterCell.setText(isEnough ? params.cellWaterOk : params.cellWaterLow);
+        waterCell.cellStyle = dataStyle;
+      }
+
+      final sleep = params.sleepByDate[date];
+      if (sleep != null) {
+        final sleepCell = sheet.getRangeByIndex(rowIndex, 10);
+        final isEarly = sleep['is_early_sleep'] == 1;
+        sleepCell.setText(isEarly ? params.cellSleepEarly : params.cellSleepLate);
+        sleepCell.cellStyle = dataStyle;
+      }
+
+      rowIndex += rowsNeeded;
+    }
+
+    final fileBytes = workbook.saveAsStream();
+    workbook.dispose();
+    File(params.outputPath).writeAsBytesSync(fileBytes);
+    return params.outputPath;
   }
 
   static double? _parseDoubleStatic(dynamic value) {
@@ -599,8 +811,9 @@ class ExportService {
       title: AppLocales.current.exportTaskZip,
       description: AppLocales.current.exportTaskZipDesc,
       task: () async {
+        await PreferencesService.instance.init();
         final db = await DatabaseService.instance.database;
-        
+
         // 并行获取所有数据（性能优化）
         //
         // user_preferences 是「完整备份」不可缺的一块：用户名、三个目标、
@@ -657,28 +870,30 @@ class ExportService {
           }
         }
         
-        // 生成输出路径
+        // 生成输出路径（清洗用户名中的斜杠/非法字符）
         final tempDir = await getTemporaryDirectory();
-        final timestamp = DateTime.now().millisecondsSinceEpoch;
-        final username = PreferencesService.instance.getUsername();
-        final zipPath = path.join(tempDir.path,
-            AppLocales.current.exportBackupFileName(username, '$timestamp'));
-        
-        // 在 Isolate 中执行 ZIP 编码（CPU 密集型）
-        final resultPath = await compute(
-          _encodeZipInIsolate,
-          _ZipExportParams(
-            exportData: exportData,
-            imageFiles: imageFiles,
-            outputPath: zipPath,
-          ),
+        final zipPath = path.join(
+          tempDir.path,
+          AppLocales.current.exportBackupFileName(_fileNameStamp()),
         );
 
-        // 完整备份（ZIP）导出成功：记下时间。
-        // 首页的备份提醒和设置页都用它判断「这台手机上的数据
-        // 有没有离开过手机」。失败的导出不会走到这里。
-        await PreferencesService.instance.markBackedUp();
+        // 在 Isolate 中执行 ZIP 编码（CPU 密集型）
+        final String resultPath;
+        try {
+          resultPath = await compute(
+            _encodeZipInIsolate,
+            _ZipExportParams(
+              exportData: exportData,
+              imageFiles: imageFiles,
+              outputPath: zipPath,
+            ),
+          );
+        } catch (e) {
+          throw _ImportFailedException(AppLocales.current.exportCreateZipFailed);
+        }
 
+        // 这里只负责生成文件；「是否真的备份成功」由调用方按
+        // 分享结果 / 保存结果判断后再调用 markBackedUp。
         return resultPath;
       },
     );
@@ -694,15 +909,16 @@ class ExportService {
       title: AppLocales.current.exportTaskExcel,
       description: AppLocales.current.exportTaskExcelDesc,
       task: () async {
+        await PreferencesService.instance.init();
         final db = await DatabaseService.instance.database;
-        
+
         // 获取所有数据
         final weightRecords = await db.query('weight_records', orderBy: 'date ASC');
         final sleepRecords = await db.query('sleep_records', orderBy: 'date ASC');
         final waterRecords = await db.query('water_records', orderBy: 'date ASC');
         final mealRecords = await db.query('meal_records', orderBy: 'date ASC');
         final exerciseRecords = await db.query('exercise_records', orderBy: 'date ASC');
-        
+
         // 收集所有日期
         final allDates = <String>{};
         for (final r in weightRecords) allDates.add(r['date']?.toString() ?? '');
@@ -711,17 +927,16 @@ class ExportService {
         for (final r in mealRecords) allDates.add(r['date']?.toString() ?? '');
         for (final r in exerciseRecords) allDates.add(r['date']?.toString() ?? '');
         allDates.remove('');
-        
+
         // 按日期排序（降序，最新的在前）
         final sortedDates = allDates.toList()..sort((a, b) => b.compareTo(a));
-        
-        // 构建日期索引映射
+
         final weightByDate = <String, Map<String, dynamic>>{};
         final sleepByDate = <String, Map<String, dynamic>>{};
         final waterByDate = <String, Map<String, dynamic>>{};
         final mealsByDate = <String, List<Map<String, dynamic>>>{};
         final exercisesByDate = <String, List<Map<String, dynamic>>>{};
-        
+
         for (final r in weightRecords) {
           final date = r['date']?.toString() ?? '';
           if (date.isNotEmpty) weightByDate[date] = r;
@@ -746,284 +961,220 @@ class ExportService {
             exercisesByDate.putIfAbsent(date, () => []).add(r);
           }
         }
-        
-        // 创建 Syncfusion Excel 工作簿
-        final workbook = xlsio.Workbook();
-        final sheet = workbook.worksheets[0];
-        sheet.name = AppLocales.current.exportSheetName;
-        
-        // 设置列宽
-        sheet.getRangeByIndex(1, 1).columnWidth = 15; // 日期
-        sheet.getRangeByIndex(1, 2).columnWidth = 12; // 体重
-        sheet.getRangeByIndex(1, 3).columnWidth = 18; // 早餐
-        sheet.getRangeByIndex(1, 4).columnWidth = 18; // 午餐
-        sheet.getRangeByIndex(1, 5).columnWidth = 18; // 晚餐
-        sheet.getRangeByIndex(1, 6).columnWidth = 18; // 零食
-        sheet.getRangeByIndex(1, 7).columnWidth = 18; // 饮料
-        sheet.getRangeByIndex(1, 8).columnWidth = 18; // 运动
-        sheet.getRangeByIndex(1, 9).columnWidth = 12; // 喝水
-        sheet.getRangeByIndex(1, 10).columnWidth = 12; // 睡觉
-        
-        // 表头样式
-        final headerStyle = workbook.styles.add('headerStyle');
-        headerStyle.bold = true;
-        headerStyle.fontSize = 12;
-        headerStyle.fontColor = '#FFFFFF';
-        headerStyle.backColor = '#4A90D9';
-        headerStyle.hAlign = xlsio.HAlignType.center;
-        headerStyle.vAlign = xlsio.VAlignType.center;
-        
-        // 数据单元格样式
-        final dataStyle = workbook.styles.add('dataStyle');
-        dataStyle.hAlign = xlsio.HAlignType.center;
-        dataStyle.vAlign = xlsio.VAlignType.center;
-        
-        // 表头：日期、体重、早餐、午餐、晚餐、零食、饮料、运动、喝水、睡觉
+
+        // 预读取引用的图片字节，供后台 Isolate 构建 Excel 时嵌入
+        final imageBytesByPath = <String, Uint8List>{};
+        Future<void> cacheImage(String relPath) async {
+          if (relPath.isEmpty || imageBytesByPath.containsKey(relPath)) return;
+          try {
+            final fullPath = await FileService.instance.getFullPath(relPath);
+            final file = File(fullPath);
+            if (await file.exists()) {
+              imageBytesByPath[relPath] = await file.readAsBytes();
+            }
+          } catch (_) {}
+        }
+
+        for (final r in mealRecords) {
+          await cacheImage(r['image_path']?.toString() ?? '');
+        }
+        for (final r in exerciseRecords) {
+          await cacheImage(r['image_path']?.toString() ?? '');
+        }
+
         final l10n = AppLocales.current;
-        final headers = [
-          l10n.exportHeaderDate,
-          l10n.exportHeaderWeight,
-          l10n.exportHeaderBreakfast,
-          l10n.exportHeaderLunch,
-          l10n.exportHeaderDinner,
-          l10n.exportHeaderSnack,
-          l10n.exportHeaderBeverage,
-          l10n.exportHeaderExercise,
-          l10n.exportHeaderWater,
-          l10n.exportHeaderSleep,
-        ];
-        for (int col = 0; col < headers.length; col++) {
-          final cell = sheet.getRangeByIndex(1, col + 1);
-          cell.setText(headers[col]);
-          cell.cellStyle = headerStyle;
-        }
-        sheet.getRangeByIndex(1, 1).rowHeight = 25;
-        
-        // 餐别映射 (列索引，Syncfusion 从 1 开始)
-        const mealTypeMap = {
-          'breakfast': 3, // 早餐列
-          'lunch': 4,     // 午餐列
-          'dinner': 5,    // 晚餐列
-          'snack': 6,     // 零食列
-          'beverage': 7,  // 饮料列
-        };
-        
-        // 图片高度（像素）
-        const imageHeight = 80.0;
-        
-        // 写入数据行
-        int rowIndex = 2; // Syncfusion 行索引从 1 开始，表头是 1
-        for (final date in sortedDates) {
-          final meals = mealsByDate[date] ?? [];
-          final exercises = exercisesByDate[date] ?? [];
-          
-          // 统计每个餐别的图片数
-          final mealCounts = <String, int>{};
-          for (final meal in meals) {
-            final type = meal['meal_type']?.toString() ?? 'snack';
-            mealCounts[type] = (mealCounts[type] ?? 0) + 1;
-          }
-          final maxMealCount = mealCounts.values.fold(0, (a, b) => a > b ? a : b);
-          final rowsNeeded = [1, maxMealCount, exercises.length].reduce((a, b) => a > b ? a : b);
-          
-          // 设置行高（如果有图片则增大行高）
-          final hasImages = meals.any((m) => (m['image_path']?.toString() ?? '').isNotEmpty) ||
-                           exercises.any((e) => (e['image_path']?.toString() ?? '').isNotEmpty);
-          final rowHeight = hasImages ? imageHeight + 10 : 25.0;
-          
-          for (int i = 0; i < rowsNeeded; i++) {
-            sheet.getRangeByIndex(rowIndex + i, 1).rowHeight = rowHeight;
-          }
-          
-          // 日期
-          final dateCell = sheet.getRangeByIndex(rowIndex, 1);
-          dateCell.setText(date);
-          dateCell.cellStyle = dataStyle;
-          
-          // 体重
-          final weight = weightByDate[date];
-          if (weight != null) {
-            final weightCell = sheet.getRangeByIndex(rowIndex, 2);
-            final weightValue = (weight['weight'] as num?)?.toDouble();
-            if (weightValue != null) {
-              weightCell.setNumber(weightValue);
-            }
-            weightCell.cellStyle = dataStyle;
-          }
-          
-          // 饮食 - 按餐别分组写入（嵌入图片）
-          final mealsByType = <String, List<Map<String, dynamic>>>{};
-          for (final meal in meals) {
-            final type = meal['meal_type']?.toString() ?? 'snack';
-            mealsByType.putIfAbsent(type, () => []).add(meal);
-          }
-          
-          for (final entry in mealsByType.entries) {
-            final colIndex = mealTypeMap[entry.key] ?? 6;
-            for (int i = 0; i < entry.value.length; i++) {
-              final meal = entry.value[i];
-              final imagePath = meal['image_path']?.toString() ?? '';
-              final cell = sheet.getRangeByIndex(rowIndex + i, colIndex);
-              
-              if (imagePath.isNotEmpty) {
-                // 获取完整的图片路径
-                final fullPath = await FileService.instance.getFullPath(imagePath);
-                final imageFile = File(fullPath);
-                if (await imageFile.exists()) {
-                  try {
-                    final imageBytes = await imageFile.readAsBytes();
-                    final picture = sheet.pictures.addStream(rowIndex + i, colIndex, imageBytes);
-                    picture.height = imageHeight.toInt();
-                    picture.width = 100;
-                  } catch (e) {
-                    cell.setText(path.basename(imagePath));
-                    cell.cellStyle = dataStyle;
-                  }
-                } else {
-                  cell.setText(path.basename(imagePath));
-                  cell.cellStyle = dataStyle;
-                }
-              } else {
-                cell.setText(AppLocales.current.exportCellRecorded);
-                cell.cellStyle = dataStyle;
-              }
-            }
-          }
-          
-          // 运动（嵌入图片）
-          for (int i = 0; i < exercises.length; i++) {
-            final exercise = exercises[i];
-            final imagePath = exercise['image_path']?.toString() ?? '';
-            final cell = sheet.getRangeByIndex(rowIndex + i, 8);
-            
-            if (imagePath.isNotEmpty) {
-              // 获取完整的图片路径
-              final fullPath = await FileService.instance.getFullPath(imagePath);
-              final imageFile = File(fullPath);
-              if (await imageFile.exists()) {
-                try {
-                  final imageBytes = await imageFile.readAsBytes();
-                  final picture = sheet.pictures.addStream(rowIndex + i, 8, imageBytes);
-                  picture.height = imageHeight.toInt();
-                  picture.width = 100;
-                } catch (e) {
-                  cell.setText(path.basename(imagePath));
-                  cell.cellStyle = dataStyle;
-                }
-              } else {
-                cell.setText(path.basename(imagePath));
-                cell.cellStyle = dataStyle;
-              }
-            } else {
-              cell.setText(AppLocales.current.exportCellRecorded);
-              cell.cellStyle = dataStyle;
-            }
-          }
-          
-          // 喝水
-          final water = waterByDate[date];
-          if (water != null) {
-            final waterCell = sheet.getRangeByIndex(rowIndex, 9);
-            final isEnough = water['is_enough_water'] == 1;
-            waterCell.setText(isEnough
-                ? AppLocales.current.exportCellWaterOk
-                : AppLocales.current.exportCellWaterLow);
-            waterCell.cellStyle = dataStyle;
-          }
-          
-          // 睡觉
-          final sleep = sleepByDate[date];
-          if (sleep != null) {
-            final sleepCell = sheet.getRangeByIndex(rowIndex, 10);
-            final isEarly = sleep['is_early_sleep'] == 1;
-            sleepCell.setText(isEarly
-                ? AppLocales.current.exportCellSleepEarly
-                : AppLocales.current.exportCellSleepLate);
-            sleepCell.cellStyle = dataStyle;
-          }
-          
-          rowIndex += rowsNeeded;
-        }
-        
-        // 保存 Excel 文件
+        final unit = PreferencesService.instance.getWeightUnit();
+        final weightHeader = unit == WeightUnit.lb
+            ? l10n.exportHeaderWeight
+                .replaceAll('kg', 'lb')
+                .replaceAll('KG', 'LB')
+            : l10n.exportHeaderWeight;
+        final resolvedWeightHeader = weightHeader.contains(unit.symbol)
+            ? weightHeader
+            : '$weightHeader (${unit.symbol})';
+
         final tempDir = await getTemporaryDirectory();
-        final timestamp = DateTime.now().millisecondsSinceEpoch;
-        final username = PreferencesService.instance.getUsername();
-        final excelPath = path.join(tempDir.path,
-            AppLocales.current.exportSpreadsheetFileName(username, '$timestamp'));
-        
-        final fileBytes = workbook.saveAsStream();
-        workbook.dispose();
-        
-        final excelFile = File(excelPath);
-        await excelFile.writeAsBytes(fileBytes);
-        
-        return excelPath;
+        final excelPath = path.join(
+            tempDir.path, l10n.exportSpreadsheetFileName(_fileNameStamp()));
+
+        return await compute(
+          _buildExcelInIsolate,
+          _ExcelExportParams(
+            sortedDates: sortedDates,
+            weightByDate: weightByDate,
+            sleepByDate: sleepByDate,
+            waterByDate: waterByDate,
+            mealsByDate: mealsByDate,
+            exercisesByDate: exercisesByDate,
+            imageBytesByPath: imageBytesByPath,
+            sheetName: l10n.exportSheetName,
+            headers: [
+              l10n.exportHeaderDate,
+              resolvedWeightHeader,
+              l10n.exportHeaderBreakfast,
+              l10n.exportHeaderLunch,
+              l10n.exportHeaderDinner,
+              l10n.exportHeaderSnack,
+              l10n.exportHeaderBeverage,
+              l10n.exportHeaderExercise,
+              l10n.exportHeaderWater,
+              l10n.exportHeaderSleep,
+            ],
+            cellRecorded: l10n.exportCellRecorded,
+            cellWaterOk: l10n.exportCellWaterOk,
+            cellWaterLow: l10n.exportCellWaterLow,
+            cellSleepEarly: l10n.exportCellSleepEarly,
+            cellSleepLate: l10n.exportCellSleepLate,
+            outputPath: excelPath,
+            isPoundUnit: unit == WeightUnit.lb,
+          ),
+        );
       },
     );
   }
   
-  /// 导出并分享数据（后台执行，完成后通知用户）
-  Future<void> exportAndShare({ExportFormat format = ExportFormat.zip}) async {
-    String filePath;
-    String subject;
-    
+  static String _fileNameStamp() =>
+      DateFormat('yyyy-MM-dd-HHmm').format(DateTime.now());
+
+  Future<String> _exportToFile(ExportFormat format) async {
     switch (format) {
       case ExportFormat.zip:
-        filePath = await exportToZip();
-        subject = AppLocales.current.exportBackupSubject;
-        break;
+        return exportToZip();
       case ExportFormat.excel:
-        filePath = await exportToExcel();
-        subject = AppLocales.current.exportSpreadsheetSubject;
-        break;
+        return exportToExcel();
     }
-    
-    await Share.shareXFiles(
-      [XFile(filePath)],
-      subject: subject,
-      text: AppLocales.current.exportShareText,
-    );
   }
-  
+
+  String _subjectFor(ExportFormat format) => switch (format) {
+        ExportFormat.zip => AppLocales.current.exportBackupSubject,
+        ExportFormat.excel => AppLocales.current.exportSpreadsheetSubject,
+      };
+
+  /// 导出并调起系统分享面板。
+  ///
+  /// 只有用户真的选定了分享目标（[ShareResultStatus.success]）才算
+  /// 备份成功；直接划掉分享面板不算。
+  Future<ShareResultStatus> exportAndShare({
+    ExportFormat format = ExportFormat.zip,
+  }) async {
+    final filePath = await _exportToFile(format);
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(filePath)],
+        subject: _subjectFor(format),
+        text: AppLocales.current.exportShareText,
+      ),
+    );
+    if (result.status == ShareResultStatus.success) {
+      await PreferencesService.instance.markBackedUp();
+      await PreferencesService.instance.dismissBackupNudge();
+    }
+    return result.status;
+  }
+
+  /// 导出并让用户选择一个本机位置保存文件（系统文件选择器）。
+  ///
+  /// 返回保存后的文件名；用户取消返回 null。
+  Future<String?> exportAndSaveToDevice({
+    ExportFormat format = ExportFormat.zip,
+  }) async {
+    final filePath = await _exportToFile(format);
+    final bytes = await File(filePath).readAsBytes();
+    final fileName = path.basename(filePath);
+    final savedPath = await FilePicker.platform.saveFile(
+      fileName: fileName,
+      type: FileType.custom,
+      allowedExtensions: [format.extension],
+      bytes: bytes,
+    );
+    if (savedPath == null) return null;
+    await PreferencesService.instance.markBackedUp();
+    await PreferencesService.instance.dismissBackupNudge();
+    return _displayNameFromSavedPath(savedPath, fallback: fileName);
+  }
+
+  /// 系统文件选择器在 Android 上返回 content:// URI 而不是真实路径，
+  /// 直接 path.basename 会得到一串数字 ID。优先从 URI 末段（解码后）取文件名，
+  /// 取不到再用导出时的原文件名。
+  static String _displayNameFromSavedPath(String savedPath, {required String fallback}) {
+    final trimmed = savedPath.split('?').first.split('#').first;
+    var segment = trimmed.substring(trimmed.lastIndexOf('/') + 1);
+    try {
+      segment = Uri.decodeComponent(segment);
+    } catch (_) {}
+    // SAF 文档 URI 形如 .../document/primary%3ADownload%2Ffoo.xlsx，解码后带冒号路径
+    final colon = segment.lastIndexOf(':');
+    if (colon >= 0) segment = segment.substring(colon + 1);
+    final slash = segment.lastIndexOf('/');
+    if (slash >= 0) segment = segment.substring(slash + 1);
+    if (segment.contains('.') && segment.isNotEmpty) return segment;
+    return fallback;
+  }
+
   // ================== 导入功能 ==================
   
   /// 选择并导入备份文件（自动识别格式，后台执行）
-Future<ImportResult> importFromFile() async {
-    // 选择文件（支持 zip 和 xlsx）
+  Future<ImportResult> importFromFile({VoidCallback? onFilePicked}) async {
+    // 移动端不让 FilePicker 预读 bytes 到内存，改由路径按需读取避免大包 OOM
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['zip', 'xlsx', 'xls'],
-      withData: true,
+      withData: kIsWeb,
     );
-    
+
     if (result == null || result.files.isEmpty) {
       return ImportResult(
         success: false,
         message: AppLocales.current.exportNoFileChosen,
       );
     }
-    
+
+    onFilePicked?.call();
+
     final file = result.files.first;
-    if (file.bytes == null) {
+    Uint8List? bytes = file.bytes;
+    if (bytes == null && !kIsWeb && file.path != null) {
+      try {
+        bytes = await File(file.path!).readAsBytes();
+      } catch (_) {}
+    }
+    if (bytes == null) {
       return ImportResult(
         success: false,
         message: AppLocales.current.exportFileUnreadable,
       );
     }
-    
+
     final extension = file.extension?.toLowerCase();
-    
+
     // 根据文件扩展名自动选择导入方式
     if (extension == 'zip') {
-      return await importFromZipBytes(file.bytes!);
+      return await importFromZipBytes(bytes);
     } else if (extension == 'xlsx' || extension == 'xls') {
-      return await importFromExcelBytes(file.bytes!);
+      return await importFromExcelBytes(bytes);
     } else {
       return ImportResult(
         success: false,
         message: AppLocales.current.exportUnsupportedFormat,
       );
+    }
+  }
+
+  String _mapIsolateError(_IsolateErrorCode? code, [String? detail]) {
+    final l10n = AppLocales.current;
+    switch (code) {
+      case _IsolateErrorCode.zipEncodeFailed:
+        return l10n.exportCreateZipFailed;
+      case _IsolateErrorCode.zipNoData:
+        return l10n.exportInvalidZipNoData;
+      case _IsolateErrorCode.zipNotOurs:
+        return l10n.exportInvalidZipNotOurs;
+      case _IsolateErrorCode.zipDamaged:
+        return l10n.exportBackupDamaged;
+      case _IsolateErrorCode.excelParseFailed:
+        return l10n.exportParseExcelFailed;
+      case null:
+        return l10n.exportBackupDamaged;
     }
   }
   
@@ -1044,7 +1195,7 @@ Future<ImportResult> importFromFile() async {
           );
           
           if (!parseResult.success) {
-            throw _ImportFailedException(parseResult.message);
+            throw _ImportFailedException(_mapIsolateError(parseResult.errorCode));
           }
           
           final exportData = parseResult.data!;
@@ -1123,50 +1274,84 @@ Future<ImportResult> importFromFile() async {
           for (final record in weightRecords) {
             record.putIfAbsent('source', () => 'manual');
           }
-          if (weightRecords.isNotEmpty) {
-            await DatabaseService.instance.insertBatch('weight_records', weightRecords);
-          }
-          if (sleepRecords.isNotEmpty) {
-            await DatabaseService.instance.insertBatch('sleep_records', sleepRecords);
-          }
-          if (waterRecords.isNotEmpty) {
-            await DatabaseService.instance.insertBatch('water_records', waterRecords);
-          }
-          if (mealRecords.isNotEmpty) {
-            await DatabaseService.instance.insertBatch('meal_records', mealRecords);
-          }
-          if (exerciseRecords.isNotEmpty) {
-            await DatabaseService.instance.insertBatch('exercise_records', exerciseRecords);
-          }
 
-          // 设置与花园（v1.1 起随 ZIP 一起备份）
-          //
-          // 旧备份没有 preferences 键 —— 缺失时什么都不做，
-          // 保持用户当前设置，而不是把设置清空。
           final preferences =
               (data['preferences'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-          if (preferences.isNotEmpty) {
-            final db = await DatabaseService.instance.database;
-            for (final row in preferences) {
-              final key = row['key']?.toString();
-              final value = row['value']?.toString();
-              if (key == null || value == null) continue;
-              await db.insert(
-                'user_preferences',
-                {
-                  'key': key,
-                  'value': value,
-                  // 备份里的 updated_at 可能来自旧设备时钟，
-                  // 用导入时刻更符合「这份设置现在生效」的语义。
-                  'updated_at': DateTime.now().toIso8601String(),
-                },
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
+
+          // 空备份（没有任何记录、设置和图片）导入后什么都不会发生，
+          // 还不如明确告诉用户「这个备份是空的」。
+          if (weightRecords.isEmpty &&
+              sleepRecords.isEmpty &&
+              waterRecords.isEmpty &&
+              mealRecords.isEmpty &&
+              exerciseRecords.isEmpty &&
+              preferences.isEmpty &&
+              parseResult.imageFiles.isEmpty) {
+            throw _ImportFailedException(AppLocales.current.exportBackupEmpty);
+          }
+
+          if (kIsWeb) {
+            if (weightRecords.isNotEmpty) {
+              await DatabaseService.instance.insertBatch('weight_records', weightRecords);
             }
-            // PreferencesService 是内存缓存 + 写穿透，直接写库绕过了它。
-            // 不重载的话，界面会继续显示导入前的用户名/目标/主题，
-            // 直到杀进程重启（与之前导入记录不刷新的坑同源）。
-            await PreferencesService.instance.reloadFromDatabase();
+            if (sleepRecords.isNotEmpty) {
+              await DatabaseService.instance.insertBatch('sleep_records', sleepRecords);
+            }
+            if (waterRecords.isNotEmpty) {
+              await DatabaseService.instance.insertBatch('water_records', waterRecords);
+            }
+            if (mealRecords.isNotEmpty) {
+              await DatabaseService.instance.insertBatch('meal_records', mealRecords);
+            }
+            if (exerciseRecords.isNotEmpty) {
+              await DatabaseService.instance.insertBatch('exercise_records', exerciseRecords);
+            }
+          } else {
+            final db = await DatabaseService.instance.database;
+            await PreferencesService.instance.init();
+            await db.transaction((txn) async {
+              final batch = txn.batch();
+              for (final r in weightRecords) {
+                batch.insert('weight_records', r, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+              for (final r in sleepRecords) {
+                batch.insert('sleep_records', r, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+              for (final r in waterRecords) {
+                batch.insert('water_records', r, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+              for (final r in mealRecords) {
+                batch.insert('meal_records', r, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+              for (final r in exerciseRecords) {
+                batch.insert('exercise_records', r, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+              if (preferences.isNotEmpty) {
+                final nowIso = DateTime.now().toIso8601String();
+                for (final row in preferences) {
+                  final key = row['key']?.toString();
+                  var value = row['value']?.toString();
+                  if (key == null || value == null) continue;
+                  // 换机恢复不自动带入未在新手机授权的健康同步开关
+                  if (key == PreferencesService.keyHealthSyncEnabled) {
+                    value = 'false';
+                  }
+                  batch.insert(
+                    'user_preferences',
+                    {
+                      'key': key,
+                      'value': value,
+                      'updated_at': nowIso,
+                    },
+                    conflictAlgorithm: ConflictAlgorithm.replace,
+                  );
+                }
+              }
+              await batch.commit(noResult: true);
+            });
+            if (preferences.isNotEmpty) {
+              await PreferencesService.instance.reloadFromDatabase();
+            }
           }
 
           final totalRecords = weightRecords.length + 
@@ -1180,6 +1365,7 @@ Future<ImportResult> importFromFile() async {
             message: AppLocales.current.exportImportedCount(totalRecords),
             details: ImportDetails(
               version: version ?? 'unknown',
+              exportTime: exportData['exportTime']?.toString(),
               weightCount: weightRecords.length,
               sleepCount: sleepRecords.length,
               waterCount: waterRecords.length,
@@ -1219,7 +1405,9 @@ Future<ImportResult> importFromFile() async {
           );
           
           if (!parseResult.success) {
-            throw _ImportFailedException(parseResult.message);
+            throw _ImportFailedException(
+              _mapIsolateError(parseResult.errorCode, parseResult.errorDetail),
+            );
           }
           
           // 插入数据库（使用批量插入，自动处理冲突）
@@ -1276,26 +1464,32 @@ Future<ImportResult> importFromFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['zip'],
-      withData: true,
+      withData: kIsWeb,
     );
-    
+
     if (result == null || result.files.isEmpty) {
       return ImportResult(
         success: false,
         message: AppLocales.current.exportNoFileChosen,
       );
     }
-    
+
     final file = result.files.first;
-    if (file.bytes == null) {
+    Uint8List? bytes = file.bytes;
+    if (bytes == null && !kIsWeb && file.path != null) {
+      try {
+        bytes = await File(file.path!).readAsBytes();
+      } catch (_) {}
+    }
+    if (bytes == null) {
       return ImportResult(
         success: false,
         message: AppLocales.current.exportFileUnreadable,
       );
     }
-    
+
     try {
-      final archive = ZipDecoder().decodeBytes(file.bytes!);
+      final archive = ZipDecoder().decodeBytes(bytes);
       
       ArchiveFile? dataFile;
       int imageCount = 0;

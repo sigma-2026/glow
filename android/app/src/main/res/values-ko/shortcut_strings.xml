@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">식사 촬영</string>
+    <string name="shortcut_snap_meal_long">식사 사진으로 바로 기록</string>
+    <string name="shortcut_quick_record_short">빠른 기록</string>
+    <string name="shortcut_quick_record_long">빠른 기록 시트 열기</string>
+</resources>

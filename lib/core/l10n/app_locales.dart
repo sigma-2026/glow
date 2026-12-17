@@ -1,7 +1,9 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
+import 'package:glow_app/core/services/widget_bridge.dart';
 import 'package:glow_app/l10n/app_localizations.dart';
 
 /// 支持的语言清单。
@@ -14,10 +16,15 @@ import 'package:glow_app/l10n/app_localizations.dart';
 /// 主流健康 App 常见的语种 —— 简中、繁中、英、日、韩、西、葡、法、
 /// 德、意、俄、阿、印地、印尼、土、越、泰，共 17 种。
 /// 阿拉伯语是唯一 RTL 语言，布局已做方向化改造（见各页 Directional 用法）。
+///
+/// 繁中带上 `countryCode: 'TW'`：Flutter 框架的 Material/Cupertino 本地化
+/// 按「语言 + 脚本 + 地区」查表，`zh_Hant` 单独一个脚本码会落到港台通用的
+/// 一套（如对话框遮罩文案「拒絕」），带上 TW 才会选中台湾用语（「關閉」）。
+/// 应用自己的文案查找只看 `scriptCode`，不受影响。
 const List<Locale> appSupportedLocales = <Locale>[
   Locale('en'),
   Locale('zh'),
-  Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  zhHantLocale,
   Locale('ja'),
   Locale('ko'),
   Locale('es'),
@@ -33,6 +40,13 @@ const List<Locale> appSupportedLocales = <Locale>[
   Locale('vi'),
   Locale('th'),
 ];
+
+/// 繁体中文（台湾用语）。
+const Locale zhHantLocale = Locale.fromSubtags(
+  languageCode: 'zh',
+  scriptCode: 'Hant',
+  countryCode: 'TW',
+);
 
 /// 某语言的本地名称（该语言自己的写法）。
 ///
@@ -92,9 +106,7 @@ Locale? resolveAppLocale(Locale locale) {
     final country = locale.countryCode?.toUpperCase();
     final isTraditional = script == 'hant' ||
         const {'TW', 'HK', 'MO'}.contains(country);
-    return isTraditional
-        ? const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')
-        : const Locale('zh');
+    return isTraditional ? zhHantLocale : const Locale('zh');
   }
   for (final supported in appSupportedLocales) {
     if (supported.languageCode == language) return supported;
@@ -107,6 +119,8 @@ Locale? resolveAppLocale(Locale locale) {
 /// `null` 表示跟随系统。手动选择后写入 PreferencesService
 /// （数据库 key-value，与 theme_mode 同一套机制），重启后保持。
 class AppLocaleNotifier extends StateNotifier<Locale?> {
+  bool _dirty = false;
+
   AppLocaleNotifier() : super(null) {
     _loadFromPreferences();
   }
@@ -114,14 +128,16 @@ class AppLocaleNotifier extends StateNotifier<Locale?> {
   Future<void> _loadFromPreferences() async {
     await PreferencesService.instance.init();
     final saved = PreferencesService.instance.getAppLocale();
-    if (!mounted) return;
+    if (!mounted || _dirty) return;
     state = saved == null ? null : resolveAppLocale(saved) ?? saved;
   }
 
   /// `null` = 跟随系统
   Future<void> setLocale(Locale? locale) async {
+    _dirty = true;
     state = locale;
     await PreferencesService.instance.setAppLocale(locale);
+    unawaited(WidgetBridge.refresh());
   }
 }
 
@@ -157,6 +173,21 @@ class AppLocales {
   static void reset() {
     _current = null;
   }
+}
+
+/// 把应用语言映射到 intl 的日期/数字数据 locale。
+///
+/// 应用的繁中资源名是 `zh_Hant`（脚本码），而 intl 的日期符号/星期规则
+/// 按地区组织：`zh_Hant` 在 intl 里没有独立数据，会退到按 `zh` 处理的
+/// 简体规则（星期显示成「周一」而不是「週一」）。映射到 `zh_TW`
+/// 才是台湾的用词与格式。
+///
+/// 其余语言直接把 `en_US` 这样的资源名交给 intl 即可；
+/// 没有地区的小语种（`ar`、`hi`…）intl 也能识别。
+String appLocaleToIntlLocale(AppLocalizations l10n) {
+  final name = l10n.localeName;
+  if (name == 'zh_Hant') return 'zh_TW';
+  return name;
 }
 
 /// 便捷扩展：`context.l10n.settingsTitle`

@@ -32,7 +32,9 @@ class AppTheme {
   AppTheme._();
 
   // 品牌颜色（暖调设计：珊瑚主色 + 蜂蜜点缀，定义见 glow_tokens.dart）
-  static const Color _primaryColor = GlowColors.coral;
+  // primary 会被 Material 拿来当文字按钮、开关、进度条的前景色，
+  // 所以用可读的深珊瑚（白字对比度 5.5:1），而不是浅色品牌珊瑚。
+  static const Color _primaryColor = GlowColors.coralText;
   static const Color _secondaryColor = GlowColors.honey;
   static const Color _tertiaryColor = GlowColors.sleep;
 
@@ -214,7 +216,9 @@ class AppTheme {
       
       // 底部弹出框主题
       bottomSheetTheme: const BottomSheetThemeData(
-        showDragHandle: true,
+        // 各底部面板都自绘了拖拽条（顶部小横条）并自带测试/语义断言；
+        // 主题再开 showDragHandle 会画出两条横条。统一关掉主题级横条。
+        showDragHandle: false,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -411,7 +415,9 @@ class AppTheme {
       
       // 底部弹出框主题
       bottomSheetTheme: const BottomSheetThemeData(
-        showDragHandle: true,
+        // 各底部面板都自绘了拖拽条（顶部小横条）并自带测试/语义断言；
+        // 主题再开 showDragHandle 会画出两条横条。统一关掉主题级横条。
+        showDragHandle: false,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),

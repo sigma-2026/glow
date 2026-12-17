@@ -249,5 +249,46 @@ void main() {
       expect(state.planted!.species, PlantSpecies.basil);
       expect(state.planted!.highWater, 4);
     });
+
+    test('computeGrownDays 封顶 kPlantRoundTarget(30)，settleGrowth 保留 maturedEndDate 且往返一致', () {
+      final summaries = [
+        for (var i = 1; i <= 35; i++)
+          day('2026-11-${i <= 30 ? i.toString().padLeft(2, '0') : '30'}'),
+      ];
+      final over = <DailySummary>[
+        for (var d = 1; d <= 30; d++)
+          day('2026-10-${d.toString().padLeft(2, '0')}'),
+        for (var d = 1; d <= 5; d++)
+          day('2026-11-${d.toString().padLeft(2, '0')}'),
+      ];
+      expect(
+        computeGrownDays(
+          summaries: over,
+          roundStart: '2026-10-01',
+          today: '2026-11-05',
+          highWater: 0,
+        ),
+        kPlantRoundTarget,
+      );
+
+      final result = settleGrowth(
+        state: const GardenState(
+          planted: PlantedPlant(
+            species: PlantSpecies.basil,
+            roundStart: '2026-10-01',
+            highWater: 29,
+          ),
+        ),
+        summaries: over,
+        today: '2026-11-10',
+      );
+      expect(result.justMatured, isTrue);
+      expect(result.plant.maturedEndDate, '2026-11-05');
+
+      final encoded = GardenState(planted: result.plant).encode();
+      final decoded = GardenState.decode(encoded);
+      expect(decoded.planted?.maturedEndDate, '2026-11-05');
+      expect(summaries.length, 35);
+    });
   });
 }

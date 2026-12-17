@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
+import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/utils/meal_utils.dart';
 import 'package:glow_app/data/models/meal_record.dart';
 import 'package:glow_app/data/models/sleep_record.dart';
@@ -11,9 +12,9 @@ import 'package:glow_app/data/models/exercise_record.dart';
 /// neutral: 保持行为（灰色）
 /// bad: 坏的行为（红色）
 enum HealthTag {
-  good('✓', Colors.green),
-  neutral('○', Colors.grey),
-  bad('✗', Colors.red);
+  good('✓', GlowColors.success),
+  neutral('○', GlowColors.inkTertiary),
+  bad('✗', GlowColors.danger);
 
   final String symbol;
   final Color color;
@@ -72,16 +73,17 @@ class HealthTagUtils {
   }
 
   /// 获取饮食记录的标签
-  /// - 零食/饮料：自动判定（有记录=坏）
-  /// - 早餐/午餐/晚餐：使用用户标记，默认中性
+  /// - 用户手动标记过时优先使用用户标记
+  /// - 零食/饮料未手动标记时默认坏；早餐/午餐/晚餐默认中性
   static HealthTag getMealRecordTag(MealRecord record) {
-    // 零食和饮料自动判定为坏
+    if (record.healthTag != null) {
+      return record.healthTag!;
+    }
     if (record.mealType == MealType.snack ||
         record.mealType == MealType.beverage) {
       return HealthTag.bad;
     }
-    // 早午晚餐使用用户标记
-    return record.healthTag ?? HealthTag.neutral;
+    return HealthTag.neutral;
   }
 
   // ==================== 每日统计 ====================
@@ -94,23 +96,20 @@ class HealthTagUtils {
     required SleepRecord? sleep,
     required WaterRecord? water,
   }) {
-    int score = 0;
-    int totalItems = 0;
+    int weightedSum = 0;
+    const totalWeight = 100;
 
     // 运动（权重 20）
     final exerciseTag = getExerciseTag(hasRecord: exercises.isNotEmpty);
-    score += _tagToScore(exerciseTag) * 20;
-    totalItems += 20;
+    weightedSum += _tagToScore(exerciseTag) * 20;
 
     // 睡眠（权重 25）
     final sleepTag = getSleepTag(sleep);
-    score += _tagToScore(sleepTag) * 25;
-    totalItems += 25;
+    weightedSum += _tagToScore(sleepTag) * 25;
 
     // 饮水（权重 15）
     final waterTag = getWaterTag(water);
-    score += _tagToScore(waterTag) * 15;
-    totalItems += 15;
+    weightedSum += _tagToScore(waterTag) * 15;
 
     // 饮食（权重 40）
     if (meals.isNotEmpty) {
@@ -119,16 +118,13 @@ class HealthTagUtils {
         final tag = getMealRecordTag(meal);
         mealScore += _tagToScore(tag);
       }
-      // 平均分 * 权重
-      score += (mealScore * 40) ~/ meals.length;
-      totalItems += 40;
+      weightedSum += (mealScore * 40) ~/ meals.length;
     } else {
-      // 无饮食记录视为中性
-      score += 50 * 40 ~/ 100;
-      totalItems += 40;
+      // 无饮食记录视为中性（50 分 * 权重 40）
+      weightedSum += 50 * 40;
     }
 
-    return totalItems > 0 ? (score * 100) ~/ totalItems : 50;
+    return (weightedSum / totalWeight).round().clamp(0, 100);
   }
 
   /// 标签转分数

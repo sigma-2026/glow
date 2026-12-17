@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
+import 'package:glow_app/core/router/app_router.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
+import 'package:glow_app/features/data_overview/presentation/pages/data_overview_page.dart';
 import 'package:glow_app/features/garden/models/plant_species.dart';
 import 'package:glow_app/features/garden/providers/garden_provider.dart';
 import 'package:glow_app/features/garden/presentation/widgets/plant_motion.dart';
@@ -16,6 +19,7 @@ import 'package:glow_app/features/garden/presentation/widgets/plant_view.dart';
 Future<void> showGardenSheet(BuildContext context) {
   return showModalBottomSheet(
     context: context,
+    barrierLabel: context.l10n.sheetDismissLabel,
     isScrollControlled: true,
     useSafeArea: false,
     backgroundColor: Colors.transparent,
@@ -54,6 +58,9 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
     }
 
     return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
       decoration: BoxDecoration(
         color: context.glowColors.surface,
         borderRadius: const BorderRadius.vertical(
@@ -114,20 +121,31 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
     return [
       _buildHeader(
         context,
-        eyebrow: species.label.toUpperCase(),
+        eyebrow: l10n.plantSectionLabel,
         title: species.label,
         trailing: view.isMature
             ? null
-            : GestureDetector(
-                onTap: () => _confirmChange(context, view),
-                behavior: HitTestBehavior.opaque,
-                child: Text(
-                  l10n.plantChangeAction,
-                  style: TextStyle(
-                    fontFamily: GlowFonts.body,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: context.glowColors.inkTertiary,
+            : Semantics(
+                button: true,
+                label: l10n.plantChangeAction,
+                child: GlowPressable(
+                  onTap: () => _confirmChange(context, view),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 10,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      l10n.plantChangeAction,
+                      style: TextStyle(
+                        fontFamily: GlowFonts.body,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: context.glowColors.inkTertiary,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -147,16 +165,47 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
           _buildProgress(context, view),
           if (!view.isMature) ...[
             const SizedBox(height: 8),
-            Text(
-              l10n.plantNextStage(
-                PlantSpecies.nextThresholdAfter(view.grownDays) ??
-                    kPlantRoundTarget,
-              ),
-              style: TextStyle(
-                fontFamily: GlowFonts.body,
-                fontSize: 11,
-                color: context.glowColors.inkTertiary,
-              ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.plantNextStage(
+                    PlantSpecies.nextThresholdAfter(view.grownDays) ??
+                        kPlantRoundTarget,
+                  ),
+                  style: TextStyle(
+                    fontFamily: GlowFonts.body,
+                    fontSize: 11,
+                    color: context.glowColors.inkTertiary,
+                  ),
+                ),
+                if (view.recordedToday)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: context.glowColors.successText,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '${l10n.commonToday} · ${l10n.commonAchieved}',
+                        style: TextStyle(
+                          fontFamily: GlowFonts.body,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: context.glowColors.successText,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ],
           const SizedBox(height: 14),
@@ -201,46 +250,56 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
-      // 天数与分母是一个语义整体：RTL 下 Row 从右往左摆，
-      // '13' 与 '/ 30' 两个独立组件会读成 '30 / 13'。
-      textDirection: TextDirection.ltr,
       children: [
-        RollingNumber(
-          value: view.grownDays,
-          style: const TextStyle(
-            fontFamily: GlowFonts.display,
-            fontSize: 30,
-            fontWeight: FontWeight.w600,
-            height: 1.0,
-            color: GlowColors.coral,
+        // 天数与分母是一个语义整体：只把这一段保持 LTR，避免 RTL 读成 '30 / 13'
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              RollingNumber(
+                value: view.grownDays,
+                style: TextStyle(
+                  fontFamily: GlowFonts.display,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w600,
+                  height: 1.0,
+                  color: c.coralText,
+                ),
+              ),
+              const SizedBox(width: 3),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '/ $kPlantRoundTarget',
+                  style: TextStyle(
+                    fontFamily: GlowFonts.body,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: c.inkTertiary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 3),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            '/ $kPlantRoundTarget',
-            style: TextStyle(
-              fontFamily: GlowFonts.body,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: c.inkTertiary,
-            ),
-          ),
-        ),
-        const Spacer(),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            view.isMature
-                ? l10n.plantMature
-                : l10n.plantDaysRemaining(view.daysRemaining),
-            style: TextStyle(
-              fontFamily: GlowFonts.body,
-              fontSize: 11,
-              color: view.isMature
-                  ? GlowColors.successDeep
-                  : c.inkSecondary,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              view.isMature
+                  ? l10n.plantMature
+                  : l10n.plantDaysRemaining(view.daysRemaining),
+              textAlign: TextAlign.end,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: GlowFonts.body,
+                fontSize: 11,
+                color: view.isMature ? c.successText : c.inkSecondary,
+              ),
             ),
           ),
         ),
@@ -264,6 +323,60 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
 
   Widget _buildGrowingAction(BuildContext context, GardenView view) {
     final l10n = context.l10n;
+    final c = context.glowColors;
+    if (view.isMature) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildPrimary(
+            label: l10n.plantHarvestAndPlantNext,
+            icon: Icons.eco_outlined,
+            onTap: () async {
+              HapticFeedback.mediumImpact();
+              await ref.read(gardenNotifierProvider.notifier).archiveMatured();
+            },
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            button: true,
+            label: l10n.plantShareAction,
+            child: GlowPressable(
+              onTap: () => _sharePlant(context, view),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 46),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.sunken,
+                  borderRadius: BorderRadius.circular(GlowRadius.md),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.ios_share, size: 16, color: c.inkOnWarm),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        l10n.plantShareAction,
+                        style: TextStyle(
+                          fontFamily: GlowFonts.body,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: c.inkOnWarm,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return _buildPrimary(
       label: l10n.plantShareAction,
       icon: Icons.ios_share,
@@ -297,6 +410,14 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
             context,
             value: '${view.specimens.length}',
             label: l10n.plantHerbarium,
+            onTap: () {
+              final nav = Navigator.of(context);
+              nav.pop();
+              nav.pushNamed(
+                AppRouter.dataOverview,
+                arguments: {'initialViewMode': ViewMode.herbarium},
+              );
+            },
           ),
         ],
       ),
@@ -309,37 +430,65 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
         color: context.glowColors.hairline,
       );
 
-  Widget _statCell(BuildContext context, {
+  Widget _statCell(
+    BuildContext context, {
     required String value,
     required String label,
+    VoidCallback? onTap,
   }) {
+    final c = context.glowColors;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: GlowFonts.display,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: onTap != null ? c.coralText : c.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: GlowFonts.body,
+                  fontSize: 10,
+                  color: onTap != null ? c.coralText : c.inkTertiary,
+                ),
+              ),
+            ),
+            if (onTap != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 12,
+                color: c.coralText,
+                textDirection: Directionality.of(context),
+              ),
+          ],
+        ),
+      ],
+    );
+
+    if (onTap == null) {
+      return Expanded(child: content);
+    }
+
     return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: GlowFonts.display,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: context.glowColors.ink,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: GlowFonts.body,
-              fontSize: 10,
-              color: context.glowColors.inkTertiary,
-            ),
-          ),
-        ],
+      child: GlowPressable(
+        semanticLabel: label,
+        onTap: onTap,
+        child: content,
       ),
     );
   }
@@ -393,10 +542,10 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
 
           _buildPrimary(
             label: l10n.plantPlantAction(_selected.label),
-            onTap: () {
+            onTap: () async {
               HapticFeedback.mediumImpact();
-              ref.read(gardenNotifierProvider.notifier).plant(_selected);
-              Navigator.of(context).pop();
+              await ref.read(gardenNotifierProvider.notifier).plant(_selected);
+              if (context.mounted) Navigator.of(context).pop();
             },
           ),
         ],
@@ -410,52 +559,53 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
     required bool selected,
   }) {
     final c = context.glowColors;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _selected = species);
-      },
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-        decoration: BoxDecoration(
-          color: selected ? c.sunkener : c.surface,
-          borderRadius: BorderRadius.circular(GlowRadius.lg),
-          border: Border.all(
-            color: selected ? GlowColors.coral : c.hairline,
-            width: selected ? 1.5 : 1,
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: '${species.label}, ${species.character}',
+      child: GlowPressable(
+        onTap: () => setState(() => _selected = species),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          decoration: BoxDecoration(
+            color: selected ? c.sunkener : c.surface,
+            borderRadius: BorderRadius.circular(GlowRadius.lg),
+            border: Border.all(
+              color: selected ? GlowColors.coral : c.hairline,
+              width: selected ? 1.5 : 1,
+            ),
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PlantImage(species: species, stage: 4, size: 58),
-            const SizedBox(height: 8),
-            Text(
-              species.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: GlowFonts.display,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: c.ink,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlantImage(species: species, stage: 4, size: 58),
+              const SizedBox(height: 8),
+              Text(
+                species.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: GlowFonts.display,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              species.character,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: GlowFonts.body,
-                fontSize: 9,
-                color: c.inkTertiary,
+              const SizedBox(height: 2),
+              Text(
+                species.character,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: GlowFonts.body,
+                  fontSize: 9,
+                  color: c.inkTertiary,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -531,7 +681,11 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
             ],
           ),
         ),
-        if (trailing != null) trailing,
+        if (trailing != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: trailing,
+          ),
         const SizedBox(width: 8),
         _buildCloseButton(context),
       ],
@@ -541,20 +695,26 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
   Widget _buildCloseButton(BuildContext context) {
     return Semantics(
       button: true,
-      label: context.l10n.recordClose,
-      child: GestureDetector(
+      label: context.l10n.recordCloseSheet,
+      child: GlowPressable(
         onTap: () => Navigator.of(context).maybePop(),
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: context.glowColors.sunken,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            Icons.close,
-            size: 18,
-            color: context.glowColors.inkOnWarm,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: context.glowColors.sunken,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.close,
+                size: 18,
+                color: context.glowColors.inkOnWarm,
+              ),
+            ),
           ),
         ),
       ),
@@ -566,33 +726,41 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
     IconData? icon,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 50,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          gradient: GlowDecorations.coralGradient,
-          borderRadius: BorderRadius.circular(GlowRadius.md),
-          boxShadow: GlowDecorations.coralGlow(opacity: 0.22),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 17, color: Colors.white),
-              const SizedBox(width: 8),
-            ],
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: GlowFonts.body,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+    return Semantics(
+      button: true,
+      label: label,
+      child: GlowPressable(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 50),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: GlowDecorations.coralGradient,
+            borderRadius: BorderRadius.circular(GlowRadius.md),
+            boxShadow: GlowDecorations.coralGlow(opacity: 0.22),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 17, color: Colors.white),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: GlowFonts.body,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -639,7 +807,7 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
           // 所以传**已带单位的本地化片段**（1 day / 2 days / 1 天）：
           // "The 1 day so far will be cleared." 语法正确，
           // 中文「目前的 1 天生长会清空」也成立。
-          l10n.plantChangeConfirm(l10n.plantSpecimenDays(view.grownDays)),
+          l10n.plantChangeConfirm(view.grownDays),
           style: TextStyle(
             fontFamily: GlowFonts.body,
             fontSize: 14,
@@ -656,7 +824,7 @@ class _GardenSheetState extends ConsumerState<GardenSheet> {
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(
               l10n.plantChangeConfirmAction,
-              style: const TextStyle(color: GlowColors.coral),
+              style: TextStyle(color: dialogContext.glowColors.coralText),
             ),
           ),
         ],
@@ -768,13 +936,13 @@ class _StageGrowRowState extends State<_StageGrowRow>
               PlantImage(species: widget.species, stage: stage, size: 44),
               const SizedBox(height: 3),
               Text(
-                '${kPlantStageThresholds[stage]}',
+                context.l10n.plantSpecimenDays(kPlantStageThresholds[stage]),
+                maxLines: 1,
+                softWrap: false,
                 style: TextStyle(
                   fontFamily: GlowFonts.body,
                   fontSize: 9,
-                  color: stage == 2
-                      ? GlowColors.coral
-                      : context.glowColors.inkTertiary,
+                  color: context.glowColors.inkTertiary,
                 ),
               ),
             ],

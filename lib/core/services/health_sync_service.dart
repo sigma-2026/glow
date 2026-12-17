@@ -22,6 +22,9 @@ enum HealthSyncAvailability {
 
   /// 可用且已授权
   ready,
+
+  /// 读取健康数据时发生异常（权限被撤回或服务异常）
+  error,
 }
 
 /// 一次同步的结果
@@ -68,8 +71,6 @@ class HealthSyncService {
   /// 不做无限回看：Health Connect 在不申请历史权限时本来就会拒绝
   /// 早于授权前 30 天的读取，发一个夸张的起点只会让整次查询失败。
   static const int lookbackDays = 30;
-
-  bool _authorizationRequested = false;
 
   /// 当前平台是否可以做健康平台同步
   ///
@@ -122,7 +123,6 @@ class HealthSyncService {
     // 已经授权过就直接返回，不用再弹窗
     if (await _hasReadPermission()) return true;
 
-    _authorizationRequested = true;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         // 第二个返回值才是「是否真的拿到」：权限页返回 true 只代表
@@ -141,6 +141,18 @@ class HealthSyncService {
       }
     }
     return false;
+  }
+
+  /// 撤销本 App 在 Health Connect 里的读取授权。
+  ///
+  /// 在用户关闭健康同步或清空数据时调用：只把本地开关关掉、却把
+  /// 系统里的授权留着，等于「说关闭了其实还能读」。失败静默——
+  /// 系统设置里用户仍可手动撤销。
+  Future<void> revokeReadAccess() async {
+    if (!isSupportedPlatform) return;
+    try {
+      await _health.revokePermissions();
+    } catch (_) {}
   }
 
   Future<bool> _hasReadPermission() async {
@@ -173,8 +185,7 @@ class HealthSyncService {
     // 从「30 天前那一天的本地零点」开始，而不是 now-30d 这个时刻。
     // 后者会把边界那天截掉半天：用户在 10-23 早上 7 点称的体重，
     // 在 11-22 上午 9 点同步时就落到了窗口外。
-    final startDay = DateTime(now.year, now.month, now.day)
-        .subtract(const Duration(days: lookbackDays));
+    final startDay = DateTime(now.year, now.month, now.day - lookbackDays);
 
     List<HealthDataPoint> points;
     try {
@@ -184,12 +195,12 @@ class HealthSyncService {
         endTime: now,
       );
     } catch (_) {
-      // 读失败（权限被中途撤销、Health Connect 服务异常）当作没读到，
-      // 不往外抛：同步是后台行为，绝不能因为它让 App 崩掉。
-      return HealthSyncResult(
+      // 读失败（权限被中途撤销、Health Connect 服务异常）返回 error 状态，
+      // 避免上层误以为「已同步且无新数据」而写上 lastAt 提示「已是最新」。
+      return const HealthSyncResult(
         importedCount: 0,
         sampleCount: 0,
-        availability: availability,
+        availability: HealthSyncAvailability.error,
       );
     }
 
@@ -209,6 +220,7 @@ class HealthSyncService {
         weight: sample.weight,
         source: WeightSource.healthConnect,
         measuredAt: sample.measuredAt,
+        skipExistingCheck: true,
       );
       if (created != null) imported++;
     }

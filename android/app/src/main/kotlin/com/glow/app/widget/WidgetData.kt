@@ -62,7 +62,9 @@ object WidgetData {
         val modules: Map<String, ModuleState>,
         val plant: PlantState?,
         /** App 里用户选的语言（en / zh / ja …）；null = 跟随系统 */
-        val locale: String?
+        val locale: String?,
+        /** 体重显示单位（"kg" | "lb"） */
+        val weightUnit: String = "kg"
     ) {
         companion object {
             val EMPTY = Snapshot(
@@ -72,7 +74,8 @@ object WidgetData {
                 total = 5,
                 modules = emptyMap(),
                 plant = null,
-                locale = null
+                locale = null,
+                weightUnit = "kg"
             )
         }
     }
@@ -151,8 +154,9 @@ object WidgetData {
         // 完成度口径与首页一致：记了「否」不算完成
         val done = modules.values.count { it.done }
 
-        // ---------- 语言 ----------
+        // ---------- 语言与单位 ----------
         val locale = readPref(db, "app_locale")
+        val weightUnit = readPref(db, "weight_unit")?.takeIf { it == "lb" } ?: "kg"
 
         // ---------- 植物 ----------
         val plant = readPlant(db, today)
@@ -164,7 +168,8 @@ object WidgetData {
             total = 5,
             modules = modules,
             plant = plant,
-            locale = locale
+            locale = locale,
+            weightUnit = weightUnit
         )
     }
 

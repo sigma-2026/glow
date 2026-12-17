@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/animations/animation_config.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
+import 'package:glow_app/core/utils/weight_unit.dart';
 import 'package:glow_app/features/weight/providers/weight_provider.dart';
 import 'package:glow_app/features/quick_record/presentation/glow_record_sheet.dart';
 
@@ -81,6 +83,7 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
     final previousWeight = ref.watch(previousWeightProvider);
     final goalAsync = ref.watch(weightGoalProvider);
     final allWeights = ref.watch(allWeightRecordsProvider);
+    final weightUnit = ref.watch(weightUnitProvider);
 
     // 使用 ScaleTransition 替代 AnimatedBuilder + Transform.scale
     return ScaleTransition(
@@ -160,33 +163,11 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
                             child: child,
                           );
                         },
-                        // 右侧同时给出两条路：加号=记一笔，箭头=看趋势。
-                        // 只用箭头的话，用户在首页没有「快速记体重」的入口了。
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            GestureDetector(
-                              onTap: _onRecordTap,
-                              behavior: HitTestBehavior.opaque,
-                              child: Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  color: context.glowColors.coralSoft,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.add_rounded,
-                                    size: 18, color: GlowColors.coral),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: colorScheme.onSurfaceVariant,
-                              // RTL 下箭头应指向左侧
-                              textDirection: Directionality.of(context),
-                            ),
-                          ],
+                        // 首页第一张卡已提供体重就地步进，趋势卡右侧聚焦跳转趋势详情。
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colorScheme.onSurfaceVariant,
+                          textDirection: Directionality.of(context),
                         ),
                       ),
                     ],
@@ -205,8 +186,10 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
                         record.weight,
                         record.date,
                         prevRecord?.weight,
+                        goalAsync.valueOrNull,
                         colorScheme,
                         theme,
+                        weightUnit,
                       );
                     },
                     loading: () => _buildLoadingState(theme),
@@ -224,7 +207,13 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
                       if (current == null) return const SizedBox.shrink();
                       final recent = allWeights.valueOrNull ?? const [];
                       return _buildGoalSection(
-                        context, theme, colorScheme, goal, current, recent,
+                        context,
+                        theme,
+                        colorScheme,
+                        goal,
+                        current,
+                        recent,
+                        weightUnit,
                       );
                     },
                     loading: () => const SizedBox.shrink(),
@@ -255,11 +244,36 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
       // 空状态只是一句提示，不是这张卡的主数据：
       // 用正文字号。原来用 headlineMedium，系统大字号下
       // 一句「No data yet」会占满整屏。
-      child: Text(
-        context.l10n.commonNoData,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              context.l10n.commonNoData,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          GestureDetector(
+            onTap: _onRecordTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: context.glowColors.coralSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                context.l10n.weightEmptyCta,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: context.glowColors.coralText,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -285,14 +299,19 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
     double weight,
     String date,
     double? previousWeight,
+    WeightGoal? goal,
     ColorScheme colorScheme,
     ThemeData theme,
+    WeightUnit weightUnit,
   ) {
-    // 计算涨跌
-    double? change;
+    // 使用显示单位四舍五入后求差值，避免 lb 展示时与两端数字不自洽
+    double? displayDelta;
     if (previousWeight != null) {
-      change = weight - previousWeight;
+      final currRounded = (weightUnit.fromKg(weight) * 10).round();
+      final prevRounded = (weightUnit.fromKg(previousWeight) * 10).round();
+      displayDelta = (currRounded - prevRounded) / 10.0;
     }
+    final displayWeight = weightUnit.fromKg(weight);
     
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,7 +332,7 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
             // 数值按可用宽度等比缩小，读数永远留在卡内。
             Flexible(
               child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.0, end: weight),
+                tween: Tween(begin: 0.0, end: displayWeight),
                 duration: AnimationConfig.slow,
                 curve: AnimationConfig.standardCurve,
                 builder: (context, value, child) {
@@ -352,7 +371,7 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
                   );
                 },
                 child: Text(
-                  'kg',
+                  weightUnit.localizedSymbol,
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -360,11 +379,17 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
               ),
             ),
             // 涨跌指示
-            if (change != null && change != 0) ...[
+            if (displayDelta != null && displayDelta != 0) ...[
               const SizedBox(width: 12),
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _buildChangeIndicator(change, theme),
+                child: _buildChangeIndicator(
+                  displayDelta,
+                  currentKg: weight,
+                  goal: goal,
+                  theme: theme,
+                  weightUnit: weightUnit,
+                ),
               ),
             ],
           ],
@@ -381,13 +406,7 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
             );
           },
           child: Text(
-            // 涨跌徽标是「较上次」的差值，必须写清楚比较对象，
-            // 否则「0.2 kg」和主数字并排，看起来像当前体重。
-            //
-            // 日期在库里是 yyyy-MM-dd，直接显示会漏到界面上
-            // （中文界面里混一个 2026-11-23，阿语下还会方向反转）。
-            // 统一走 formatDisplayDate，与首页其它日期同一套写法。
-            change != null && change != 0
+            displayDelta != null && displayDelta != 0
                 ? context.l10n.weightRecentAtCompare(_displayDate(date))
                 : context.l10n.weightRecentAt(_displayDate(date)),
             style: theme.textTheme.bodySmall?.copyWith(
@@ -407,12 +426,18 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
     return AppDateUtils.formatDisplayDate(parsed);
   }
 
-  Widget _buildChangeIndicator(double change, ThemeData theme) {
-    final isIncrease = change > 0;
-    final color = isIncrease ? Colors.red : Colors.green;
-    final icon = isIncrease ? Icons.arrow_upward : Icons.arrow_downward;
-    final sign = isIncrease ? '+' : '';
-    
+  Widget _buildChangeIndicator(
+    double displayDelta, {
+    required double currentKg,
+    required WeightGoal? goal,
+    required ThemeData theme,
+    required WeightUnit weightUnit,
+  }) {
+    final c = context.glowColors;
+    final isGainGoal = goal != null && goal.target > currentKg + 0.05;
+    final isPositive = isGainGoal ? displayDelta > 0 : displayDelta < 0;
+    final color = isPositive ? c.successText : c.chartNotAchieved;
+
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
       duration: AnimationConfig.medium,
@@ -443,7 +468,7 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
         //（原来会渲染成「↑ +0.1」，符号重复）
         child: Text(
           // 数值 + 单位整体 LTR：RTL 下会排成 'kg +0.2'
-          ltrNumber('$sign${AppNumberFormat.decimal1(change.abs())} kg'),
+          ltrNumber('${AppNumberFormat.signed1(displayDelta)} ${weightUnit.localizedSymbol}'),
           style: theme.textTheme.labelMedium?.copyWith(
             color: color,
             fontWeight: FontWeight.w600,
@@ -461,29 +486,36 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
     WeightGoal goal,
     double current,
     List<dynamic> recentRecords,
+    WeightUnit weightUnit,
   ) {
     final diff = current - goal.target; // >0 表示还需减重
-    final reached = diff <= 0.05;
-    final daysRemaining = goal.daysRemaining;
-    final expired = goal.isExpired;
-
-    // 构建趋势数据（按日期升序，最多取最近 30 条）
     final sorted = [...recentRecords]
       ..sort((a, b) => (a.date as String).compareTo(b.date as String));
     final weights = sorted.map<double>((r) => (r.weight as num).toDouble()).toList();
-    final trend = weights.length > 30
-        ? weights.sublist(weights.length - 30)
-        : weights;
+    final isGainGoal = weights.isNotEmpty && weights.first < goal.target - 0.05;
+    final reached = isGainGoal ? current >= goal.target - 0.05 : diff <= 0.05;
+    final daysRemaining = goal.daysRemaining;
+    final expired = goal.isExpired;
+
+    final recentDisplay = [
+      for (final w in (weights.length > 30
+          ? weights.sublist(weights.length - 30)
+          : weights))
+        weightUnit.fromKg(w),
+    ];
+    final targetDisplay = weightUnit.fromKg(goal.target);
 
     // 剩余天数 / 状态 标签
     Widget statusChip;
     if (reached) {
-      statusChip = _goalChip(context.l10n.commonAchieved, Colors.green);
+      statusChip = _goalChip(
+          context, context.l10n.commonAchieved, context.glowColors.successText);
     } else if (daysRemaining != null) {
       if (expired) {
-        statusChip = _goalChip(context.l10n.weightGoalExpired, Colors.red);
-      } else {
         statusChip = _goalChip(
+            context, context.l10n.weightGoalExpired, context.glowColors.chartNotAchieved);
+      } else {
+        statusChip = _goalChip(context,
             context.l10n.weightGoalDaysLeft(daysRemaining), colorScheme.primary);
       }
     } else {
@@ -524,12 +556,12 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
             // '59.5 kg58.0 kg1'（docs/audit-2026-11-29 B-2）。
             Expanded(
               child: _goalStat(theme, context.l10n.weightGoalCurrent,
-                  '${AppNumberFormat.decimal1(current)} kg',
+                  weightUnit.format(current),
                   colorScheme.onSurface),
             ),
             Expanded(
               child: _goalStat(theme, context.l10n.weightGoalTargetLabel,
-                  '${AppNumberFormat.decimal1(goal.target)} kg',
+                  weightUnit.format(goal.target),
                   colorScheme.primary),
             ),
             Expanded(
@@ -538,8 +570,10 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
                 reached ? context.l10n.weightGoalStatus : context.l10n.weightGoalToLose,
                 reached
                     ? context.l10n.commonAchieved
-                    : '${AppNumberFormat.decimal1(diff)} kg',
-                reached ? Colors.green : Colors.orange,
+                    : weightUnit.format(diff.abs()),
+                reached
+                    ? context.glowColors.successText
+                    : context.glowColors.weightText,
               ),
             ),
           ],
@@ -547,12 +581,13 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
         ),
         const SizedBox(height: 14),
         // 趋势图
-        if (trend.length >= 2)
+        if (recentDisplay.length >= 2)
           _MiniWeightTrend(
-            weights: trend,
-            target: goal.target,
+            weights: recentDisplay,
+            target: targetDisplay,
+            minSpan: weightUnit == WeightUnit.lb ? 1.8 : 0.8,
             lineColor: colorScheme.primary,
-            targetColor: Colors.green,
+            targetColor: context.glowColors.chartAchieved,
           )
         else
           Text(
@@ -561,17 +596,103 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
               color: colorScheme.onSurfaceVariant,
             ),
           ),
+        if (!reached && !expired && _paceLine(context, goal, current, sorted, weightUnit) != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _paceLine(context, goal, current, sorted, weightUnit)!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _goalChip(String text, Color color) {
+  /// 近 7 天体重变化折算成周均速度，与剩余时间所需速度比较。
+  /// 样本不足（跨度 < 2 天）或没有截止日期时返回 null，不显示。
+  String? _paceLine(
+    BuildContext context,
+    WeightGoal goal,
+    double current,
+    List<dynamic> sortedRecords,
+    WeightUnit weightUnit,
+  ) {
+    final daysRemaining = goal.daysRemaining;
+    if (daysRemaining == null || daysRemaining <= 0) return null;
+    final isGainGoal = goal.target > current + 0.05;
+    final remaining = isGainGoal ? goal.target - current : current - goal.target;
+    if (remaining <= 0.05) return null;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final cutoff = DateTime(today.year, today.month, today.day - 6);
+    // sortedRecords 按日期升序：窗口内第一条即最早，最后一条即最新。
+    DateTime? firstDay;
+    double? firstW;
+    DateTime? lastDay;
+    double? lastW;
+    for (final r in sortedRecords) {
+      final parsed = DateTime.tryParse(r.date as String);
+      if (parsed == null) continue;
+      final day = DateTime(parsed.year, parsed.month, parsed.day);
+      if (day.isBefore(cutoff) || day.isAfter(today)) continue;
+      final w = (r.weight as num).toDouble();
+      firstDay ??= day;
+      firstW ??= w;
+      lastDay = day;
+      lastW = w;
+    }
+    if (firstDay == null || lastDay == null || firstW == null || lastW == null) {
+      return null;
+    }
+    final spanDays = lastDay.difference(firstDay).inDays;
+    if (spanDays < 2) return null;
+
+    final weeklyKg = (lastW - firstW) / spanDays * 7;
+    final towardGoalKg = isGainGoal ? weeklyKg : -weeklyKg;
+    final rateDisplay = weightUnit.fromKg(weeklyKg.abs());
+    final loc = context.l10n;
+    if (towardGoalKg <= 0.01) {
+      return loc.weightGoalPaceBehind(
+        ltrNumber(AppNumberFormat.decimal1(rateDisplay)),
+        weightUnit.localizedSymbol,
+        ltrNumber(AppNumberFormat.decimal1(weightUnit.fromKg(remaining))),
+      );
+    }
+    final projectedDays = (remaining / (towardGoalKg / 7)).ceil();
+    if (projectedDays <= daysRemaining) {
+      final eta = today.add(Duration(days: projectedDays));
+      return loc.weightGoalPaceOnTrack(
+        ltrNumber(AppNumberFormat.decimal1(rateDisplay)),
+        weightUnit.localizedSymbol,
+        ltrNumber(AppDateUtils.formatMonthDay(eta)),
+      );
+    }
+    final gapKg = remaining - towardGoalKg / 7 * daysRemaining;
+    return loc.weightGoalPaceBehind(
+      ltrNumber(AppNumberFormat.decimal1(rateDisplay)),
+      weightUnit.localizedSymbol,
+      ltrNumber(AppNumberFormat.decimal1(weightUnit.fromKg(gapKg.clamp(0, double.infinity)))),
+    );
+  }
+
+  Widget _goalChip(BuildContext context, String text, Color color) {
+    // 底色只是提示：浅色主题下把状态色往白里拉淡；深色主题下用同色
+    // 低透明度（16%）—— 直接把状态色本身当底色会让文字和底色同色消失。
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tint = isDark
+        ? color.withValues(alpha: 0.16)
+        : Color.lerp(color, Colors.white, 0.84)!;
+    final border = isDark
+        ? color.withOpacity(0.45)
+        : Color.lerp(color, Colors.white, 0.55)!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
+        color: tint,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.4)),
+        border: Border.all(color: border),
       ),
       child: Text(
         text,
@@ -616,14 +737,16 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
 
 /// 迷你减重趋势图（含目标参考线）
 class _MiniWeightTrend extends StatelessWidget {
-  final List<double> weights; // 按日期升序
+  final List<double> weights; // 按日期升序（已折算显示单位）
   final double target;
+  final double minSpan;
   final Color lineColor;
   final Color targetColor;
 
   const _MiniWeightTrend({
     required this.weights,
     required this.target,
+    required this.minSpan,
     required this.lineColor,
     required this.targetColor,
   });
@@ -643,6 +766,7 @@ class _MiniWeightTrend extends StatelessWidget {
             painter: _WeightTrendPainter(
               weights: weights,
               target: target,
+              minSpan: minSpan,
               lineColor: lineColor,
               targetColor: targetColor,
               gridColor: theme.colorScheme.outlineVariant.withOpacity(0.4),
@@ -658,6 +782,7 @@ class _MiniWeightTrend extends StatelessWidget {
 class _WeightTrendPainter extends CustomPainter {
   final List<double> weights;
   final double target;
+  final double minSpan;
   final Color lineColor;
   final Color targetColor;
   final Color gridColor;
@@ -666,6 +791,7 @@ class _WeightTrendPainter extends CustomPainter {
   _WeightTrendPainter({
     required this.weights,
     required this.target,
+    required this.minSpan,
     required this.lineColor,
     required this.targetColor,
     required this.gridColor,
@@ -676,12 +802,16 @@ class _WeightTrendPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (weights.length < 2) return;
 
-    // 计算数值范围（包含目标线），并留出 padding
-    var minV = weights.reduce((a, b) => a < b ? a : b);
-    var maxV = weights.reduce((a, b) => a > b ? a : b);
-    minV = minV < target ? minV : target;
-    maxV = maxV > target ? maxV : target;
-    final range = (maxV - minV).abs() < 0.001 ? 1.0 : (maxV - minV);
+    // 避免目标值过远把曲线压成直线
+    final dataMin = weights.reduce((a, b) => a < b ? a : b);
+    final dataMax = weights.reduce((a, b) => a > b ? a : b);
+    final dataSpan =
+        (dataMax - dataMin).abs() < minSpan ? minSpan : (dataMax - dataMin);
+    final includeTarget =
+        (target - dataMax) <= dataSpan * 3 && (dataMin - target) <= dataSpan * 3;
+    var minV = includeTarget && target < dataMin ? target : dataMin;
+    var maxV = includeTarget && target > dataMax ? target : dataMax;
+    final range = (maxV - minV).abs() < minSpan ? minSpan : (maxV - minV);
     final pad = range * 0.15;
     final lo = minV - pad;
     final hi = maxV + pad;
@@ -691,21 +821,20 @@ class _WeightTrendPainter extends CustomPainter {
         ? size.width / 2
         : (i / (weights.length - 1)) * size.width;
 
-    // 目标参考线（虚线）
-    final targetY = yFor(target);
-    final dashPaint = Paint()
-      ..color = targetColor.withOpacity(0.7)
-      ..strokeWidth = 1.5;
-    const dashW = 6.0;
-    const gapW = 4.0;
-    double dx = 0;
-    while (dx < size.width) {
-      canvas.drawLine(
-        Offset(dx, targetY),
-        Offset((dx + dashW).clamp(0, size.width), targetY),
-        dashPaint,
-      );
-      dx += dashW + gapW;
+    // 目标参考线（仅当在纵轴范围内时绘制）
+    if (includeTarget) {
+      final targetY = yFor(target);
+      final dashPaint = Paint()
+        ..color = targetColor.withOpacity(0.75)
+        ..strokeWidth = 1.5;
+      const dashW = 6.0;
+      const gapW = 4.0;
+      double dx = 0;
+      while (dx < size.width) {
+        final endX = (dx + dashW) < size.width ? (dx + dashW) : size.width;
+        canvas.drawLine(Offset(dx, targetY), Offset(endX, targetY), dashPaint);
+        dx += dashW + gapW;
+      }
     }
 
     // 趋势折线（按进度绘制）

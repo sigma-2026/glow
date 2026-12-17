@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">食事を撮影</string>
+    <string name="shortcut_snap_meal_long">食事の写真を撮って記録</string>
+    <string name="shortcut_quick_record_short">クイック記録</string>
+    <string name="shortcut_quick_record_long">クイック記録シートを開く</string>
+</resources>

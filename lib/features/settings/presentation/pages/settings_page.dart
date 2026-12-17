@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
+import 'package:glow_app/core/services/app_system_channel.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/utils/number_format.dart';
+import 'package:glow_app/core/utils/weight_unit.dart';
 import 'package:glow_app/core/widgets/glow_thumb_bar.dart';
 import 'package:glow_app/features/garden/providers/garden_provider.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +22,9 @@ import 'package:glow_app/core/theme/app_theme.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/animations/animation_config.dart';
 import 'package:glow_app/core/providers/data_refresh.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
+import 'package:glow_app/features/fasting/presentation/fasting_sheet.dart';
+import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/weight/providers/weight_provider.dart';
 import 'package:glow_app/data/models/weight_record.dart';
 
@@ -30,12 +36,8 @@ class SettingsPage extends ConsumerStatefulWidget {
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends ConsumerState<SettingsPage>
-    with TickerProviderStateMixin {
-  late StreamSubscription<BackgroundTask> _taskSubscription;
-  late AnimationController _entranceController;
+class _SettingsPageState extends ConsumerState<SettingsPage> {
   ProviderSubscription<AsyncValue<List<WeightRecord>>>? _weightSub;
-  String _username = PreferencesService.defaultUsername;
   double _sleepTargetHour = PreferencesService.defaultSleepTargetHour;
   double _waterTargetLiters = PreferencesService.defaultWaterTargetLiters;
   WeightGoal? _weightGoal;
@@ -44,19 +46,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   bool _healthSyncEnabled = false;
   DateTime? _healthSyncLastAt;
   bool _healthSyncBusy = false;
+  bool _launchToCamera = false;
+  DateTime? _lastBackupAt;
 
   @override
   void initState() {
     super.initState();
-    _entranceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _entranceController.forward();
     _loadSettings();
-    
-    // 监听后台任务完成
-    _taskSubscription = BackgroundTaskService.instance.taskStream.listen(_onTaskUpdate);
 
     // 体重记录变化时重新读一次同步状态。
     //
@@ -73,124 +69,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       },
     );
   }
-  
-  void _onTaskUpdate(BackgroundTask task) {
-    if (!mounted) return;
-    
-    // 任务完成时显示通知
-    if (task.status == TaskStatus.completed) {
-      _showTaskCompletedNotification(task);
-    } else if (task.status == TaskStatus.failed) {
-      _showTaskFailedNotification(task);
-    }
-  }
-  
-  void _showTaskCompletedNotification(BackgroundTask task) {
-    final colorScheme = Theme.of(context).colorScheme;
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    task.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  if (task.result != null)
-                    Text(
-                      task.result!,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Colors.green.shade600,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 4),
-        margin: const EdgeInsets.all(16),
-      ),
-    );
-  }
-  
-  void _showTaskFailedNotification(BackgroundTask task) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.error_outline, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.taskFailed(task.title),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  if (task.error != null)
-                    Text(
-                      task.error!,
-                      style: const TextStyle(fontSize: 12),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Colors.red.shade600,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 5),
-        margin: const EdgeInsets.all(16),
-      ),
-    );
-  }
 
   Future<void> _loadSettings() async {
     await PreferencesService.instance.init();
+    if (!mounted) return;
     setState(() {
-      _username = PreferencesService.instance.getUsername();
       _sleepTargetHour = PreferencesService.instance.getSleepTargetHour();
       _waterTargetLiters = PreferencesService.instance.getWaterTargetLiters();
       _weightGoal = PreferencesService.instance.getWeightGoal();
       _healthSyncEnabled =
           PreferencesService.instance.getHealthSyncEnabled();
       _healthSyncLastAt = PreferencesService.instance.getHealthSyncLastAt();
+      _launchToCamera = PreferencesService.instance.getLaunchToCamera();
+      _lastBackupAt = PreferencesService.instance.getLastBackupAt();
     });
+  }
+
+  /// 「上次备份」显示用：月日 + 跟随系统 12/24 小时制的钟点。
+  String _formatBackupTime(BuildContext context, DateTime at) {
+    final local = at.toLocal();
+    return '${AppDateUtils.formatMonthDay(local)} ${AppDateUtils.formatClock(context, local)}';
   }
 
   @override
   void dispose() {
-    _taskSubscription.cancel();
     _weightSub?.close();
-    _entranceController.dispose();
     super.dispose();
   }
 
@@ -223,7 +126,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text(context.l10n.settingsHealthSync),
-          content: Text(context.l10n.settingsHealthSyncReadOnlyNote),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(context.l10n.settingsHealthSyncReadOnlyNote),
+              const SizedBox(height: 12),
+              Text(context.l10n.settingsHealthSyncTurnOffSub),
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop('off'),
@@ -299,6 +210,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   /// 想清掉可以用体重页的长按删除。
   Future<void> _turnOffHealthSync() async {
     await PreferencesService.instance.setHealthSyncEnabled(false);
+    // 只关本地开关、却把系统里的授权留着，等于「说关闭了其实还能读」。
+    await ref.read(healthSyncServiceProvider).revokeReadAccess();
     if (!mounted) return;
     await _loadSettings();
     if (!mounted) return;
@@ -332,6 +245,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         case HealthSyncAvailability.notAuthorized:
           message = context.l10n.settingsHealthSyncDenied;
           break;
+        case HealthSyncAvailability.error:
+          message = context.l10n.settingsHealthSyncTryAgain;
+          break;
         case HealthSyncAvailability.ready:
           message = result.importedAnything
               ? context.l10n.settingsHealthSyncDone(result.importedCount)
@@ -356,6 +272,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     final themeMode = ref.watch(themeModeProvider);
     // 语言手动选择的值（null = 跟随系统）
     final appLocale = ref.watch(appLocaleProvider);
+    final fastingConfig = ref.watch(fastingNotifierProvider);
+    final weightUnit = ref.watch(weightUnitProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -399,13 +317,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               delay: const Duration(milliseconds: 50),
               child: _SettingsListTile(
                 icon: Icons.person_outlined,
-                accentColor: const Color(0xFF6366F1),
+                accentColor: GlowColors.coral,
                 title: context.l10n.settingsUsername,
                 // 不能读缓存在 state 里的 _username：默认用户名是
                 // 按语言取的（health 达人 / Healthy Friend / …），
                 // 切语言后 state 不会自动重算，这一行会停在上一种语言。
                 // build 时现取，跟随 AppLocales.current 即时更新。
-                subtitle: PreferencesService.instance.getUsername(),
+                subtitle: PreferencesService.instance.hasCustomUsername()
+                    ? PreferencesService.instance.getUsername()
+                    : context.l10n.settingsUsernameUnset,
                 onTap: () => _showUsernameDialog(context),
               ),
             ),
@@ -424,15 +344,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 children: [
                   _SettingsListTile(
                     icon: Icons.bedtime_outlined,
-                    accentColor: const Color(0xFF8B5CF6),
+                    accentColor: GlowColors.sleep,
                     title: context.l10n.settingsSleepGoal,
-                    subtitle: _formatSleepTarget(context, _sleepTargetHour),
+                    subtitle: formatSleepTargetLabel(_sleepTargetHour),
                     onTap: () => _showSleepTargetDialog(context),
                   ),
                   const Divider(height: 1),
                   _SettingsListTile(
                     icon: Icons.water_drop_outlined,
-                    accentColor: const Color(0xFF0EA5E9),
+                    accentColor: GlowColors.water,
                     title: context.l10n.settingsWaterGoal,
                     subtitle: context.l10n.settingsWaterGoalSubtitle(
                         _formatLiters(_waterTargetLiters)),
@@ -441,10 +361,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   const Divider(height: 1),
                   _SettingsListTile(
                     icon: Icons.flag_outlined,
-                    accentColor: const Color(0xFF10B981),
+                    accentColor: GlowColors.weight,
                     title: context.l10n.settingsWeightGoal,
-                    subtitle: _formatWeightGoal(),
+                    subtitle: _formatWeightGoal(weightUnit),
                     onTap: () => _showWeightGoalDialog(context),
+                  ),
+                  const Divider(height: 1),
+                  _SettingsListTile(
+                    icon: Icons.timelapse_rounded,
+                    accentColor: GlowColors.honey,
+                    title: context.l10n.fastingTitle,
+                    subtitle: fastingConfig.enabled
+                        ? ltrNumber(
+                            '${fastingConfig.startTimeText}–${fastingConfig.endTimeText} · ${fastingConfig.ratioLabel}',
+                          )
+                        : context.l10n.fastingOff,
+                    trailing: Switch.adaptive(
+                      value: fastingConfig.enabled,
+                      activeTrackColor: GlowColors.coral,
+                      onChanged: (value) {
+                        HapticFeedback.selectionClick();
+                        ref
+                            .read(fastingNotifierProvider.notifier)
+                            .setEnabled(value);
+                      },
+                    ),
+                    onTap: () => showFastingSheet(context),
                   ),
                 ],
               ),
@@ -472,11 +414,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       // 导出数据
                       _SettingsListTile(
                         icon: Icons.file_upload_outlined,
-                        accentColor: const Color(0xFFF59E0B),
+                        accentColor: GlowColors.honey,
                         title: context.l10n.settingsExport,
-                        subtitle: hasExportTask 
+                        subtitle: hasExportTask
                             ? context.l10n.settingsExportRunning
-                            : context.l10n.settingsExportSubtitle,
+                            : _lastBackupAt != null
+                                ? '${context.l10n.settingsExportSubtitle}\n'
+                                    '${context.l10n.settingsExportLastBackup(_formatBackupTime(context, _lastBackupAt!))}'
+                                : context.l10n.settingsExportSubtitle,
                         trailing: hasExportTask
                             ? SizedBox(
                                 width: 24,
@@ -503,7 +448,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       // 都挤出屏幕。
                       _SettingsListTile(
                         icon: Icons.phone_iphone_rounded,
-                        accentColor: const Color(0xFF0EA5E9),
+                        accentColor: GlowColors.weight,
                         title: context.l10n.settingsImportFromOldPhone,
                         subtitle:
                             context.l10n.settingsImportFromOldPhoneTileSub,
@@ -513,7 +458,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       // 导入数据
                       _SettingsListTile(
                         icon: Icons.file_download_outlined,
-                        accentColor: const Color(0xFF06B6D4),
+                        accentColor: GlowColors.water,
                         title: context.l10n.settingsImport,
                         subtitle: hasImportTask
                             ? context.l10n.settingsImportRunning
@@ -534,29 +479,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       // 从系统健康平台同步体重（仅 Android，只读）。
                       // iOS 没有 Health 体重同步（health_sync_service 把平台
                       // 写死为 Android），这里不显示一个点进去没有作用的死入口。
-                      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                      _SettingsListTile(
-                        icon: Icons.monitor_heart_outlined,
-                        accentColor: const Color(0xFFEC4899),
-                        title: context.l10n.settingsHealthSync,
-                        subtitle: _healthSyncSubtitle(),
-                        trailing: _healthSyncBusy
-                            ? SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: colorScheme.primary,
-                                ),
-                              )
-                            : null,
-                        onTap: _healthSyncBusy ? null : _onHealthSyncTap,
-                      ),
-                      const Divider(height: 1),
+                      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                        _SettingsListTile(
+                          icon: Icons.monitor_heart_outlined,
+                          accentColor: GlowColors.coral,
+                          title: context.l10n.settingsHealthSync,
+                          subtitle: _healthSyncSubtitle(),
+                          trailing: _healthSyncBusy
+                              ? SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colorScheme.primary,
+                                  ),
+                                )
+                              : null,
+                          onTap: _healthSyncBusy ? null : _onHealthSyncTap,
+                        ),
+                        const Divider(height: 1),
+                      ],
                       // 查看记录统计
                       _SettingsListTile(
                         icon: Icons.storage_outlined,
-                        accentColor: const Color(0xFF6366F1),
+                        accentColor: GlowColors.sleep,
                         title: context.l10n.settingsRecordStats,
                         subtitle: context.l10n.settingsRecordStatsSub,
                         onTap: _showDataStatistics,
@@ -565,7 +511,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       // 查看存储统计
                       _SettingsListTile(
                         icon: Icons.folder_outlined,
-                        accentColor: const Color(0xFF8B5CF6),
+                        accentColor: GlowColors.exercise,
                         title: context.l10n.settingsStorageStats,
                         subtitle: context.l10n.settingsStorageStatsSub,
                         onTap: _showStorageStatistics,
@@ -599,7 +545,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 children: [
                   _SettingsListTile(
                     icon: Icons.dark_mode_outlined,
-                    accentColor: const Color(0xFF6366F1),
+                    accentColor: GlowColors.sleep,
                     title: context.l10n.settingsDarkMode,
                     subtitle: _getThemeModeText(themeMode),
                     onTap: () => _showThemeModeDialog(context),
@@ -609,11 +555,45 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   // 用户找「换语言」时通常也会先看外观/通用设置。
                   _SettingsListTile(
                     icon: Icons.translate_rounded,
-                    accentColor: const Color(0xFF0EA5E9),
+                    accentColor: GlowColors.water,
                     title: context.l10n.settingsLanguage,
                     subtitle: _getLanguageText(appLocale),
                     onTap: () => _showLanguageDialog(context),
                   ),
+                  const Divider(height: 1),
+                  _SettingsListTile(
+                    icon: Icons.straighten_outlined,
+                    accentColor: GlowColors.weight,
+                    title: context.l10n.settingsWeightUnit,
+                    subtitle: weightUnit.localizedSymbol,
+                    onTap: () => _showWeightUnitDialog(context),
+                  ),
+                  if (!kIsWeb) ...[
+                    const Divider(height: 1),
+                    _SettingsListTile(
+                      icon: Icons.photo_camera_outlined,
+                      accentColor: GlowColors.coral,
+                      title: context.l10n.settingsLaunchCamera,
+                      subtitle: context.l10n.settingsLaunchCameraSub,
+                      showChevron: false,
+                      trailing: Switch.adaptive(
+                        value: _launchToCamera,
+                        activeTrackColor: GlowColors.coral,
+                        onChanged: (value) async {
+                          HapticFeedback.selectionClick();
+                          setState(() => _launchToCamera = value);
+                          await PreferencesService.instance
+                              .setLaunchToCamera(value);
+                        },
+                      ),
+                      onTap: () async {
+                        final next = !_launchToCamera;
+                        setState(() => _launchToCamera = next);
+                        await PreferencesService.instance
+                            .setLaunchToCamera(next);
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -633,6 +613,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   _SettingsListTile(
                     icon: Icons.info_outline,
                     title: context.l10n.settingsVersion,
+                    // 与 pubspec.yaml 的 version 保持一致（1.0.0）。
+                    // 版本号变了记得同步这里。
                     trailing: Text(
                       '1.0.0',
                       style: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -642,7 +624,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   const Divider(height: 1),
                   _SettingsListTile(
                     icon: Icons.privacy_tip_outlined,
-                    accentColor: const Color(0xFF10B981),
+                    accentColor: GlowColors.exercise,
                     title: context.l10n.settingsPrivacy,
                     onTap: () => _showPrivacyDialog(context),
                   ),
@@ -774,9 +756,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   }
 
   void _showUsernameDialog(BuildContext context) {
-    final controller =
-        TextEditingController(text: PreferencesService.instance.getUsername());
-    
+    final initial = PreferencesService.instance.getUsername();
+    final controller = TextEditingController(text: initial)
+      // 打开即全选：想改名的人大多是整段替换，而不是在默认名
+      // 后面一个字一个字地删。
+      ..selection = TextSelection(baseOffset: 0, extentOffset: initial.length);
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -785,12 +770,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           controller: controller,
           autofocus: true,
           maxLength: 20,
+          textInputAction: TextInputAction.done,
           decoration: InputDecoration(
             hintText: context.l10n.settingsUsernameHint,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
             ),
             prefixIcon: const Icon(Icons.person_outlined),
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) => value.text.isEmpty
+                  ? const SizedBox.shrink()
+                  : IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                      onPressed: controller.clear,
+                    ),
+            ),
           ),
           onSubmitted: (_) => _saveUsername(context, controller.text),
         ),
@@ -810,13 +806,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
   Future<void> _saveUsername(BuildContext context, String username) async {
     // 文案与 Navigator 在 await 前取好：await 后 context 可能失效
-    final savedText = context.l10n.settingsUsernameSaved;
+    final trimmed = username.trim();
+    final displayName = trimmed.isEmpty
+        ? AppLocales.current.defaultUsername
+        : trimmed;
+    final savedText =
+        context.l10n.settingsUsernameSavedName(displayName);
     final navigator = Navigator.of(context);
     await PreferencesService.instance.setUsername(username);
     if (!mounted) return;
-    setState(() {
-      _username = PreferencesService.instance.getUsername();
-    });
+    setState(() {});
     navigator.pop();
     ScaffoldMessenger.of(this.context).showSnackBar(
       SnackBar(content: Text(savedText)),
@@ -837,6 +836,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
   void _showLanguageDialog(BuildContext context) {
     final current = ref.read(appLocaleProvider);
+    final scrollController = ScrollController();
 
     showDialog(
       context: context,
@@ -860,7 +860,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 // 标题 + 内边距 + 对话框自身边距的估算
                 200,
           ).clamp(180.0, double.infinity),
-          child: ListView(
+          child: Scrollbar(
+            controller: scrollController,
+            child: ListView(
+            controller: scrollController,
             shrinkWrap: true,
             primary: false,
             // 底部留出一行的高度：列表贴住对话框圆角时，
@@ -868,11 +871,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             //（docs/audit-2026-11-29 M-3 复验时仍能看到 'Français' 被切）。
             padding: const EdgeInsets.only(bottom: 56),
             children: [
-              _LanguageOption(                label: dialogContext.l10n.settingsLanguageSystem,
+              _LanguageOption(
+                label: dialogContext.l10n.settingsLanguageSystem,
                 // 跟随系统时把「系统实际会用的语言」写出来，
                 // 否则用户不知道选了它最后会是哪种语言。
                 hint: localeNativeName(
-                    Localizations.localeOf(context)),
+                  WidgetsBinding.instance.platformDispatcher.locale,
+                ),
                 selected: current == null,
                 onTap: () {
                   ref.read(appLocaleProvider.notifier).setLocale(null);
@@ -900,9 +905,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               const SizedBox(height: 40),
             ],
           ),
+          ),
         ),
       ),
-    );
+    ).then((_) => _disposeAfterDialog(scrollController));
   }
 
   void _showThemeModeDialog(BuildContext context) {
@@ -951,7 +957,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   /// 滚轮上下边缘的渐隐遮罩
   Widget _fadeEdge(BuildContext context, {required bool top}) {
     final surface = Theme.of(context).dialogTheme.backgroundColor ??
-        Theme.of(context).colorScheme.surface;
+        Theme.of(context).colorScheme.surfaceContainerHigh;
     return IgnorePointer(
       child: Container(
         height: 26,
@@ -978,6 +984,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(context.l10n.settingsSleepDialog),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1023,7 +1030,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                           final hour = index ~/ 2;
                           final minute = (index % 2) * 30;
                           final timeStr =
-                              '$hour:${minute.toString().padLeft(2, '0')}';
+                              '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
                           return Center(
                             child: Text(
                               timeStr,
@@ -1060,7 +1067,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               const SizedBox(height: 8),
               Text(
                 context.l10n.settingsSleepTarget(
-                    _formatSleepTargetFromIndex(context, selectedIndex)),
+                    formatSleepTargetLabel(selectedIndex / 2.0)),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w500,
@@ -1078,10 +1085,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 final targetHour = selectedIndex / 2.0;
                 // 文案在 await 前取好：await 后 context 可能失效
                 final savedText = context.l10n.settingsSleepSaved(
-                    _formatSleepTarget(context, targetHour));
+                    formatSleepTargetLabel(targetHour));
                 final navigator = Navigator.of(context);
                 await PreferencesService.instance
                     .setSleepTargetHour(targetHour);
+                ref.invalidate(habitTargetsProvider);
                 if (!mounted) return;
                 setState(() => _sleepTargetHour = targetHour);
                 navigator.pop();
@@ -1096,136 +1104,156 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       ),
     ).then((_) => _disposeAfterDialog(wheelController));
   }
-  
-  /// 格式化睡眠目标显示（跟随语言，如「23:30前睡觉 / Asleep before 23:30」）
-  String _formatSleepTarget(BuildContext context, double hour) {
-    final h = hour.floor();
-    final hasHalfHour = (hour - h) >= 0.5;
-    final time = hasHalfHour
-        ? '${h.toString().padLeft(2, '0')}:30'
-        : '${h.toString().padLeft(2, '0')}:00';
-    final l10n = context.l10n;
-    final base = l10n.settingsBeforeTime(time);
-    // 00:xx 是「次日凌晨」，需要点明，否则会被读成当晚 0 点前
-    if (h == 0) return '$base (${l10n.settingsAfterMidnight})';
-    return base;
-  }
-
-  /// 根据索引格式化睡眠目标显示（索引 = 半小时）
-  String _formatSleepTargetFromIndex(BuildContext context, int index) {
-    final hour = index ~/ 2;
-    final minute = (index % 2) * 30;
-    final time =
-        '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
-    return context.l10n.settingsBeforeTime(time);
-  }
 
   /// 饮水目标显示：整数不带小数（1L / 1.5L），小数符号跟随语言
   String _formatLiters(double value) {
     return context.l10n.waterLiters(AppNumberFormat.compact(value));
   }
 
-  void _showWaterTargetDialog(BuildContext context) {
-    final controller = TextEditingController(text: _waterTargetLiters.toString());
-    
+  void _showWeightUnitDialog(BuildContext context) {
+    final currentUnit = ref.read(weightUnitProvider);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.settingsWaterDialog),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.l10n.settingsWeightUnit),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.l10n.settingsWaterDialogHint),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                hintText: context.l10n.settingsWaterHint,
-                suffixText: 'L',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                prefixIcon: const Icon(Icons.water_drop_outlined),
+            for (final unit in WeightUnit.values)
+              RadioListTile<WeightUnit>(
+                value: unit,
+                groupValue: currentUnit,
+                title: Text(unit.localizedSymbol),
+                onChanged: (value) {
+                  if (value != null) {
+                    ref.read(weightUnitProvider.notifier).setUnit(value);
+                  }
+                  Navigator.pop(dialogContext);
+                },
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showWaterTargetDialog(BuildContext context) {
+    final controller = TextEditingController(text: _waterTargetLiters.toString());
+    String? errorText;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(context.l10n.settingsWaterDialog),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(context.l10n.settingsWaterDialogHint),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) {
+                  if (errorText != null) {
+                    setDialogState(() => errorText = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: context.l10n.settingsWaterHint,
+                  errorText: errorText,
+                  errorMaxLines: 2,
+                  suffixText: 'L',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  prefixIcon: const Icon(Icons.water_drop_outlined),
+                ),
+              ),
+              const SizedBox(height: 12),
+              // 快捷选项
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [0.5, 1.0, 1.5, 2.0].map((value) {
+                  return ActionChip(
+                    label: Text(_formatLiters(value)),
+                    onPressed: () {
+                      controller.text = value.toString();
+                      if (errorText != null) {
+                        setDialogState(() => errorText = null);
+                      }
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(context.l10n.commonCancel),
             ),
-            const SizedBox(height: 12),
-            // 快捷选项
-            Wrap(
-              spacing: 8,
-              children: [0.5, 1.0, 1.5, 2.0].map((value) {
-                return ActionChip(
-                  label: Text(ltrNumber('${value}L')),
-                  onPressed: () {
-                    controller.text = value.toString();
-                  },
+            FilledButton(
+              onPressed: () async {
+                // 接受语言的小数逗号（德语/法语/西语键盘打出来的是 "1,5"），
+                // 否则 double.tryParse 返回 null，保存按钮看起来毫无反应。
+                final raw = controller.text.trim().replaceAll(',', '.');
+                final value = double.tryParse(raw);
+                if (value == null || value <= 0 || value > 20) {
+                  setDialogState(() {
+                    errorText = context.l10n.settingsWaterGoalInvalid;
+                  });
+                  return;
+                }
+                // 文案在 await 前取好：await 后 context 可能失效
+                final savedText =
+                    context.l10n.settingsWaterSaved(_formatLiters(value));
+                final navigator = Navigator.of(context);
+                await PreferencesService.instance.setWaterTargetLiters(value);
+                ref.invalidate(habitTargetsProvider);
+                if (!mounted) return;
+                setState(() => _waterTargetLiters = value);
+                navigator.pop();
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(content: Text(savedText)),
                 );
-              }).toList(),
+              },
+              child: Text(context.l10n.commonSave),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              // 接受语言的小数逗号（德语/法语/西语键盘打出来的是 "1,5"），
-              // 否则 double.tryParse 返回 null，保存按钮看起来毫无反应。
-              final raw = controller.text.trim().replaceAll(',', '.');
-              final value = double.tryParse(raw);
-              if (value == null || value <= 0) {
-                // 与减重目标对话框保持一致：无效输入要明确提示，
-                // 而不是让对话框静默停在那里（用户会反复点保存）。
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(context.l10n.settingsWaterGoalInvalid),
-                  ),
-                );
-                return;
-              }
-              // 文案在 await 前取好：await 后 context 可能失效
-              final savedText =
-                  context.l10n.settingsWaterSaved(_formatLiters(value));
-              final navigator = Navigator.of(context);
-              await PreferencesService.instance.setWaterTargetLiters(value);
-              if (!mounted) return;
-              setState(() => _waterTargetLiters = value);
-              navigator.pop();
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                SnackBar(content: Text(savedText)),
-              );
-            },
-            child: Text(context.l10n.commonSave),
-          ),
-        ],
       ),
     ).then((_) => _disposeAfterDialog(controller));
   }
 
   /// 格式化减重目标显示
-  String _formatWeightGoal() {
+  String _formatWeightGoal(WeightUnit unit) {
     final goal = _weightGoal;
     if (goal == null) return context.l10n.settingsWeightGoalNotSet;
     // 显示用：小数符号跟随语言
-    final target = AppNumberFormat.decimal1(goal.target);
+    final target = unit.formatValue(goal.target);
     if (goal.deadline != null) {
       // 必须走本地化格式：手拼 yyyy-MM-dd 会原样漏到界面上
       // （德语「bis 2027-02-21」，阿语下还会方向反转）。
       final dateStr = AppDateUtils.formatDisplayDate(goal.deadline!);
       return context.l10n
-          .settingsWeightGoalDeadline(target, dateStr);
+          .settingsWeightGoalDeadlineUnit(target, unit.localizedSymbol, dateStr);
     }
-    return context.l10n.settingsWeightGoalTarget(target);
+    return context.l10n.settingsWeightGoalTargetUnit(target, unit.localizedSymbol);
   }
 
   void _showWeightGoalDialog(BuildContext context) {
+    final unit = ref.read(weightUnitProvider);
     final controller = TextEditingController(
-      text: _weightGoal != null ? _weightGoal!.target.toStringAsFixed(1) : '',
+      text: _weightGoal != null
+          ? unit.fromKg(_weightGoal!.target).toStringAsFixed(1)
+          : '',
     );
     DateTime? deadline = _weightGoal?.deadline;
+    String? errorText;
 
     String formatDate(DateTime d) => AppDateUtils.formatDisplayDate(d);
 
@@ -1248,10 +1276,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   controller: controller,
                   autofocus: true,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) {
+                    if (errorText != null) {
+                      setDialogState(() => errorText = null);
+                    }
+                  },
                   decoration: InputDecoration(
                     labelText: context.l10n.settingsWeightGoalLabel,
-                    hintText: context.l10n.settingsWeightGoalExample,
-                    suffixText: 'kg',
+                    hintText: unit == WeightUnit.kg
+                        ? context.l10n.settingsWeightGoalExample
+                        : '132.0',
+                    errorText: errorText,
+                    errorMaxLines: 2,
+                    suffixText: unit.localizedSymbol,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     prefixIcon: const Icon(Icons.flag_outlined),
                   ),
@@ -1260,15 +1297,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 // 12 时手柄正好压住下一项 'Target date' 的浮动标签
                 //（docs/audit-2026-11-29 M-4）。20 让两者彻底分开。
                 const SizedBox(height: 20),
-                // 目标日期选择
+                // 目标日期选择（支持单独清除已选日期）
                 InkWell(
                   onTap: () async {
                     final now = DateTime.now();
+                    final firstDate = DateTime(now.year, now.month, now.day);
+                    final lastDate = firstDate.add(const Duration(days: 365 * 3));
+                    final candidate =
+                        deadline ?? firstDate.add(const Duration(days: 90));
+                    final initial = candidate.isBefore(firstDate)
+                        ? firstDate
+                        : (candidate.isAfter(lastDate) ? lastDate : candidate);
                     final picked = await showDatePicker(
                       context: context,
-                      initialDate: deadline ?? now.add(const Duration(days: 90)),
-                      firstDate: now,
-                      lastDate: now.add(const Duration(days: 365 * 3)),
+                      initialDate: initial,
+                      firstDate: firstDate,
+                      lastDate: lastDate,
                     );
                     if (picked != null) {
                       setDialogState(() => deadline = picked);
@@ -1280,6 +1324,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                       labelText: context.l10n.settingsWeightGoalDate,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       prefixIcon: const Icon(Icons.event_outlined),
+                      suffixIcon: deadline != null
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              tooltip: context.l10n.settingsWeightGoalClear,
+                              onPressed: () =>
+                                  setDialogState(() => deadline = null),
+                            )
+                          : null,
                     ),
                     child: Text(
                       deadline != null ? formatDate(deadline!) : context.l10n.settingsWeightGoalPickDate,
@@ -1312,7 +1364,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                     );
                   },
                   child: Text(context.l10n.settingsWeightGoalClear,
-                      style: const TextStyle(color: Colors.red)),
+                      style: TextStyle(color: colorScheme.error)),
                 ),
               TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -1320,21 +1372,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               ),
               FilledButton(
                 onPressed: () async {
-                  final value = double.tryParse(controller.text.trim());
-                  if (value == null || value <= 0) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content:
-                              Text(context.l10n.settingsWeightGoalInvalid)),
-                    );
+                  final raw = controller.text.trim().replaceAll(',', '.');
+                  final value = double.tryParse(raw);
+                  if (value == null ||
+                      value < unit.minDisplay ||
+                      value > unit.maxDisplay) {
+                    setDialogState(() {
+                      errorText = context.l10n.settingsWeightGoalInvalid;
+                    });
                     return;
                   }
+                  final valueKg = unit.toKg(value);
                   // 文案在 await 前取好：await 后 context 可能失效
-                  final savedText = context.l10n.settingsWeightGoalSaved(
-                      AppNumberFormat.decimal1(value));
+                  final savedText = context.l10n.settingsWeightGoalSavedUnit(
+                    AppNumberFormat.decimal1(value),
+                    unit.localizedSymbol,
+                  );
                   final navigator = Navigator.of(context);
                   await PreferencesService.instance
-                      .setWeightGoal(value, deadline);
+                      .setWeightGoal(valueKg, deadline);
                   if (!mounted) return;
                   setState(() => _weightGoal =
                       PreferencesService.instance.getWeightGoal());
@@ -1355,37 +1411,68 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
 
   void _showExportFormatDialog() {
     final colorScheme = Theme.of(context).colorScheme;
-    
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         icon: Icon(
           Icons.file_upload_rounded,
           color: colorScheme.primary,
           size: 48,
         ),
-        title: Text(context.l10n.settingsExportDialog),
+        title: Text(dialogContext.l10n.settingsExportDialog),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: ExportFormat.values.map((format) {
-            return _ExportFormatOption(
-              format: format,
-              onTap: () {
-                Navigator.pop(context);
-                _exportData(format);
-              },
-            );
-          }).toList(),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final format in ExportFormat.values)
+              _ExportFormatOption(
+                format: format,
+                onShare: () {
+                  Navigator.pop(dialogContext);
+                  _exportData(format);
+                },
+                onSaveToDevice: () {
+                  Navigator.pop(dialogContext);
+                  _exportAndSaveToDevice(format);
+                },
+              ),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.lock_open_rounded,
+                  size: 16,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    dialogContext.l10n.settingsExportUnencryptedNote,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.l10n.commonCancel),
+          ),
+        ],
       ),
     );
   }
 
   /// 「从旧手机导入」面板：一条路径，两个按钮。
-  ///
-  /// 不弹确认框：这里已经用完整段落解释了会发生什么
-  ///（导入会和现有记录合并，导入失败可以直接再选一次），
-  /// 选文件本身就是「导入数据」的确认动作。
   void _showMoveToNewPhoneSheet() {
     HapticFeedback.lightImpact();
     final c = context.glowColors;
@@ -1393,6 +1480,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       backgroundColor: c.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -1427,13 +1515,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   ),
                 ),
                 const SizedBox(height: 18),
-                // 主按钮：已有 ZIP，直接选文件导入
+                // 主按钮：已有 ZIP，直接选文件导入。
+                // 仍然走确认框：换机是低频且不可撤销的操作，
+                // 「导入会和现有记录合并、冲突以备份为准」值得在选文件前再看一眼。
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: () {
                       Navigator.pop(sheetContext);
-                      _importData(skipConfirm: true);
+                      _importData();
                     },
                     icon: const Icon(Icons.file_download_rounded),
                     label: Text(context.l10n.settingsImportFromOldPhoneRestore),
@@ -1466,9 +1556,47 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     );
   }
 
+  /// 导出结果提示：先收起系统「任务完成」提示，避免两条叠在一起。
+  void _showResultSnackBar(
+    String message, {
+    Color? backgroundColor,
+    IconData? icon,
+    SnackBarAction? action,
+    Duration duration = const Duration(seconds: 4),
+  }) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final fg = backgroundColor != null
+        ? (ThemeData.estimateBrightnessForColor(backgroundColor) ==
+                Brightness.dark
+            ? Colors.white
+            : Colors.black87)
+        : null;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, color: fg, size: 20),
+              const SizedBox(width: 12),
+            ],
+            Expanded(child: Text(message)),
+          ],
+        ),
+        action: action,
+        backgroundColor: backgroundColor,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+        duration: duration,
+      ),
+    );
+  }
+
   Future<void> _exportData(ExportFormat format) async {
     HapticFeedback.mediumImpact();
-    
+
     // 显示提示：任务已在后台运行
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1499,79 +1627,111 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         ),
       );
     }
-    
+
     try {
-      // 任务会在后台执行，完成后通过 _onTaskUpdate 通知
-      await ExportService.instance.exportAndShare(format: format);
+      final status =
+          await ExportService.instance.exportAndShare(format: format);
+      if (!mounted) return;
+      if (status == ShareResultStatus.dismissed) {
+        _showResultSnackBar(context.l10n.settingsExportCancelled);
+      } else {
+        // 成功或系统无法回报结果：刷新「上次备份」时间。
+        await _loadSettings();
+      }
     } catch (e) {
-      // 错误已通过 BackgroundTaskService 处理
+      // 错误已通过 BackgroundTaskService 通知
     }
   }
 
-  /// [skipConfirm] 只给「从旧手机导入」用：那个入口点开的面板里
-  /// 已经用完整段落解释过会发生什么，再弹一次确认就是重复提问。
-  Future<void> _importData({bool skipConfirm = false}) async {
+  /// 导出并把文件保存到用户选择的本机位置（不经过分享面板）。
+  Future<void> _exportAndSaveToDevice(ExportFormat format) async {
+    HapticFeedback.mediumImpact();
+    try {
+      final fileName =
+          await ExportService.instance.exportAndSaveToDevice(format: format);
+      if (!mounted) return;
+      if (fileName == null) {
+        _showResultSnackBar(context.l10n.settingsExportCancelled);
+        return;
+      }
+      await _loadSettings();
+      if (!mounted) return;
+      _showResultSnackBar(
+        context.l10n.settingsExportSavedTo(fileName),
+        backgroundColor: GlowColors.successText,
+        icon: Icons.check_circle,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showResultSnackBar(
+        context.l10n.settingsExportSaveFailed,
+        backgroundColor: Theme.of(context).colorScheme.error,
+        icon: Icons.error_outline,
+        duration: const Duration(seconds: 5),
+      );
+    }
+  }
+
+  Future<void> _importData() async {
     // 文案在 await 前取好：await 后 context 可能失效
     final runningText = context.l10n.settingsImportRunningBody;
-    if (!skipConfirm) {
-      // 先显示确认对话框
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          icon: Icon(
-            Icons.merge_rounded,
-            color: Theme.of(context).colorScheme.primary,
-            size: 48,
-          ),
-          title: Text(context.l10n.settingsImportConfirmTitle),
-          content: Text(context.l10n.settingsImportConfirmBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(context.l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(context.l10n.settingsImportConfirm),
-            ),
-          ],
+    // 先显示确认对话框：所有入口（导入数据 / 换机恢复）行为一致
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(
+          Icons.merge_rounded,
+          color: Theme.of(context).colorScheme.primary,
+          size: 48,
         ),
-      );
+        title: Text(context.l10n.settingsImportConfirmTitle),
+        content: Text(context.l10n.settingsImportConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.settingsImportConfirm),
+          ),
+        ],
+      ),
+    );
 
-      if (confirm != true) return;
-    }
+    if (confirm != true) return;
     
     HapticFeedback.mediumImpact();
-    
-    // 显示提示：任务已在后台运行
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(runningText)),
-            ],
-          ),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-    
+
     try {
-      final result = await ExportService.instance.importFromFile();
+      final result = await ExportService.instance.importFromFile(
+        onFilePicked: () {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(runningText)),
+                ],
+              ),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        },
+      );
 
       if (mounted && result.success) {
         // 刷新不在这里做：导入是后台任务，用户可能在它完成前离开本页，
@@ -1607,13 +1767,26 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
             if (details != null) ...[
+              if (DateTime.tryParse(details.exportTime ?? '') != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  context.l10n.settingsImportBackupFrom(
+                    _formatBackupTime(
+                        context, DateTime.parse(details.exportTime!)),
+                  ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
-              _buildStatRow(context.l10n.settingsCountWeight, details.weightCount, Colors.blue),
-              _buildStatRow(context.l10n.settingsCountSleep, details.sleepCount, Colors.purple),
-              _buildStatRow(context.l10n.settingsCountWater, details.waterCount, Colors.cyan),
-              _buildStatRow(context.l10n.settingsCountMeal, details.mealCount, Colors.orange),
-              _buildStatRow(context.l10n.settingsCountExercise, details.exerciseCount, Colors.green),
-              _buildStatRow(context.l10n.settingsCountImages, details.imageCount, Colors.pink),
+              _buildStatRow(context.l10n.settingsCountWeight, details.weightCount, GlowColors.weight),
+              _buildStatRow(context.l10n.settingsCountSleep, details.sleepCount, GlowColors.sleep),
+              _buildStatRow(context.l10n.settingsCountWater, details.waterCount, GlowColors.water),
+              _buildStatRow(context.l10n.settingsCountMeal, details.mealCount, GlowColors.meal),
+              _buildStatRow(context.l10n.settingsCountExercise, details.exerciseCount, GlowColors.exercise),
+              _buildStatRow(context.l10n.settingsCountImages, details.imageCount, GlowColors.honey),
             ],
           ],
         ),
@@ -1675,11 +1848,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildStatRow(context.l10n.settingsCountWeight, counts['weight_records'] ?? 0, Colors.blue),
-            _buildStatRow(context.l10n.settingsCountSleep, counts['sleep_records'] ?? 0, Colors.purple),
-            _buildStatRow(context.l10n.settingsCountWater, counts['water_records'] ?? 0, Colors.cyan),
-            _buildStatRow(context.l10n.settingsCountMeal, counts['meal_records'] ?? 0, Colors.orange),
-            _buildStatRow(context.l10n.settingsCountExercise, counts['exercise_records'] ?? 0, Colors.green),
+            _buildStatRow(context.l10n.settingsCountWeight, counts['weight_records'] ?? 0, GlowColors.weight),
+            _buildStatRow(context.l10n.settingsCountSleep, counts['sleep_records'] ?? 0, GlowColors.sleep),
+            _buildStatRow(context.l10n.settingsCountWater, counts['water_records'] ?? 0, GlowColors.water),
+            _buildStatRow(context.l10n.settingsCountMeal, counts['meal_records'] ?? 0, GlowColors.meal),
+            _buildStatRow(context.l10n.settingsCountExercise, counts['exercise_records'] ?? 0, GlowColors.exercise),
             const Divider(height: 24),
             Row(
               children: [
@@ -1737,9 +1910,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildStorageRow(context.l10n.settingsStorageDatabase, dbSize,
-                Colors.blue, Icons.storage_outlined),
+                GlowColors.water, Icons.storage_outlined),
             _buildStorageRow(context.l10n.settingsStorageImages, imagesSize,
-                Colors.orange, Icons.photo_library_outlined,
+                GlowColors.meal, Icons.photo_library_outlined,
                 count: imagesCount),
             const Divider(height: 24),
             Row(
@@ -1810,75 +1983,138 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   }
   
   /// 显示清除数据确认对话框（二次确认）
+  ///
+  /// 返回的枚举决定用户是否勾选了「同时把设置恢复为默认」。
   Future<void> _showClearDataDialog() async {
     HapticFeedback.mediumImpact();
-    
+
     final colorScheme = Theme.of(context).colorScheme;
-    
+    var alsoResetSettings = false;
+
     // 第一次确认
-    final firstConfirm = await showDialog<bool>(
+    final firstConfirm = await showDialog<_ClearDataChoice>(
       context: context,
-      builder: (context) => AlertDialog(
-        icon: Icon(
-          Icons.warning_amber_rounded,
-          color: colorScheme.error,
-          size: 48,
-        ),
-        title: Text(context.l10n.settingsClearTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.l10n.settingsClearIntro,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 12),
-            Text(context.l10n.settingsClearItemWeight),
-            Text(context.l10n.settingsClearItemSleep),
-            Text(context.l10n.settingsClearItemWater),
-            Text(context.l10n.settingsClearItemMeal),
-            Text(context.l10n.settingsClearItemExercise),
-            SizedBox(height: 16),
-            Text(
-              context.l10n.settingsClearWarning,
-              style: TextStyle(
-                color: Colors.red,
-                fontWeight: FontWeight.bold,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          icon: Icon(
+            Icons.warning_amber_rounded,
+            color: colorScheme.error,
+            size: 48,
+          ),
+          title: Text(dialogContext.l10n.settingsClearTitle),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                dialogContext.l10n.settingsClearIntro,
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
+              const SizedBox(height: 12),
+              for (final item in [
+                dialogContext.l10n.settingsClearItemWeight,
+                dialogContext.l10n.settingsClearItemSleep,
+                dialogContext.l10n.settingsClearItemWater,
+                dialogContext.l10n.settingsClearItemMeal,
+                dialogContext.l10n.settingsClearItemExercise,
+                '• ${dialogContext.l10n.plantSectionLabel}',
+                '• ${dialogContext.l10n.fastingTitle}',
+              ])
+                Text(item),
+              const SizedBox(height: 12),
+              Text(
+                dialogContext.l10n.settingsClearKeepsNote,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              // 想连设置一起清的人可以勾上；不勾就是「只清记录」，
+              // 和以前的行为一致。
+              CheckboxListTile(
+                value: alsoResetSettings,
+                onChanged: (v) =>
+                    setDialogState(() => alsoResetSettings = v ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(dialogContext.l10n.settingsClearAlsoResetSettings),
+                subtitle: Text(
+                  dialogContext.l10n.settingsClearAlsoResetSettingsSub,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const Divider(height: 20),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, _ClearDataChoice.exportFirst);
+                  },
+                  icon: const Icon(Icons.file_upload_outlined, size: 18),
+                  label: Text(dialogContext.l10n.settingsClearExportFirst),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                dialogContext.l10n.settingsClearWarning,
+                style: TextStyle(
+                  color: colorScheme.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, _ClearDataChoice.cancel),
+              child: Text(dialogContext.l10n.commonCancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                // 显式指定前景色，否则会沿用主题的主色（紫），
+                // 在红底上对比度极低，几乎看不清
+                foregroundColor: colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                alsoResetSettings
+                    ? _ClearDataChoice.confirmAndResetSettings
+                    : _ClearDataChoice.confirm,
+              ),
+              child: Text(dialogContext.l10n.settingsContinue),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.commonCancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.error,
-              // 显式指定前景色，否则会沿用主题的主色（紫），
-              // 在红底上对比度极低，几乎看不清
-              foregroundColor: colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.settingsContinue),
-          ),
-        ],
       ),
     );
-    
-    if (firstConfirm != true || !mounted) return;
-    
+
+    if (!mounted) return;
+    if (firstConfirm == _ClearDataChoice.exportFirst) {
+      // 先备份：导出走完再回来（用户可再次进入清除流程）
+      _showExportFormatDialog();
+      return;
+    }
+    if (firstConfirm == null || firstConfirm == _ClearDataChoice.cancel) return;
+
+    final resetSettings =
+        firstConfirm == _ClearDataChoice.confirmAndResetSettings;
+
     // 第二次确认 - 要求输入确认文字
     final secondConfirm = await _showSecondConfirmDialog();
-    
+
     if (secondConfirm != true || !mounted) return;
-    
+
     // 执行清除操作
-    await _clearAllData();
+    await _clearAllData(alsoResetSettings: resetSettings);
   }
-  
+
   /// 第二次确认对话框 - 要求输入"删除"
   Future<bool?> _showSecondConfirmDialog() async {
     final controller = TextEditingController();
@@ -1889,9 +2125,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final isValid = controller.text == context.l10n.settingsTypeDeleteWord;
-          
+          final isValid = controller.text.trim().toLowerCase() ==
+              context.l10n.settingsTypeDeleteWord.trim().toLowerCase();
+
           return AlertDialog(
+            scrollable: true,
             icon: Icon(
               Icons.delete_forever_rounded,
               color: colorScheme.error,
@@ -1950,21 +2188,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   }
 
   /// 执行清除所有数据操作
-  Future<void> _clearAllData() async {
+  Future<void> _clearAllData({bool alsoResetSettings = false}) async {
     final colorScheme = Theme.of(context).colorScheme;
     
-    // 显示加载对话框
+    // 显示加载对话框（禁止返回键提前关闭）
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: colorScheme.primary),
-            const SizedBox(width: 24),
-            Text(context.l10n.settingsClearing),
-          ],
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: colorScheme.primary),
+              const SizedBox(width: 24),
+              Expanded(child: Text(context.l10n.settingsClearing)),
+            ],
+          ),
         ),
       ),
     );
@@ -1979,14 +2220,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       // 记录都没了，植物不该还挂在窗台上 ——
       // 留着会让用户觉得数据没清干净。
       await ref.read(gardenNotifierProvider.notifier).clear();
+      await ref.read(fastingNotifierProvider.notifier).clear();
 
       // 健康同步必须一起关掉，否则「清空」是假的：
       // user_preferences 不在被清的 5 张表里，health_sync_enabled
       // 仍然是 true；下一次冷启动/回前台就会从 Health Connect
       // 把最近 30 天的体重重新导回来，用户刚擦干净的页面
       // 又冒出「From Health Connect」的记录。
+      final healthWasEnabled =
+          PreferencesService.instance.getHealthSyncEnabled();
       await PreferencesService.instance.setHealthSyncEnabled(false);
       await PreferencesService.instance.clearHealthSyncIgnoredDates();
+      if (healthWasEnabled) {
+        // 同样撤销系统里的读取授权，而不是只关本地开关。
+        await ref.read(healthSyncServiceProvider).revokeReadAccess();
+      }
+
+      if (alsoResetSettings) {
+        // 用户名、目标、语言、主题、单位、花园、断食、备份提醒等
+        // 全部回到默认。主题/语言/单位由随后的 refreshAllModules 重建。
+        await PreferencesService.instance.resetSettingsToDefaults();
+      }
+      await _loadSettings();
 
       // 与导入同理：直接清库绕过了 Notifier，
       // 不刷新的话各页面会继续显示已删除的数据。
@@ -2000,20 +2255,36 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       
       HapticFeedback.heavyImpact();
       
-      // 显示成功提示
+      // 显示成功提示。相机/相册权限是系统层授予的，清除数据不会
+      // 自动收回，所以给一个直达系统设置的入口（而不是口头承诺）。
+      final l10n = context.l10n;
+      final canOpenSettings = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
             children: [
               const Icon(Icons.check_circle, color: Colors.white),
               const SizedBox(width: 12),
-              Text(context.l10n.settingsCleared),
+              Expanded(
+                child: Text(
+                  canOpenSettings
+                      ? l10n.settingsClearedWithPermissions
+                      : l10n.settingsCleared,
+                ),
+              ),
             ],
           ),
+          action: canOpenSettings
+              ? SnackBarAction(
+                  label: l10n.settingsOpenSystemSettings,
+                  textColor: Colors.white,
+                  onPressed: () => AppSystemChannel.openAppSettings(),
+                )
+              : null,
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.green.shade600,
+          backgroundColor: GlowColors.successText,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 3),
+          duration: const Duration(seconds: 6),
         ),
       );
     } catch (e) {
@@ -2033,7 +2304,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             ],
           ),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.red.shade600,
+          backgroundColor: Theme.of(context).colorScheme.error,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           duration: const Duration(seconds: 4),
         ),
@@ -2044,43 +2315,77 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   void _showPrivacyDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.settingsPrivacyTitle),
-        content: SingleChildScrollView(
-          child: Column(
+      builder: (dialogContext) {
+        final l10n = dialogContext.l10n;
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        Widget bullet(String text) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('•  ', style: TextStyle(color: colorScheme.primary)),
+                  Expanded(child: Text(text)),
+                ],
+              ),
+            );
+        return AlertDialog(
+          title: Text(l10n.settingsPrivacyTitle),
+          scrollable: true,
+          content: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                context.l10n.settingsPrivacyIntro,
+                l10n.settingsPrivacyIntro,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              SizedBox(height: 16),
-              Text(context.l10n.settingsPrivacyPoint1),
-              SizedBox(height: 8),
-              Text(context.l10n.settingsPrivacyPoint2),
-              SizedBox(height: 8),
-              Text(context.l10n.settingsPrivacyPoint3),
-              SizedBox(height: 8),
-              Text(context.l10n.settingsPrivacyPoint4),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
+              Text(l10n.settingsPrivacyPoint1),
+              const SizedBox(height: 8),
+              Text(l10n.settingsPrivacyPoint2),
+              const SizedBox(height: 8),
+              Text(l10n.settingsPrivacyPoint3),
+              const SizedBox(height: 8),
+              Text(l10n.settingsPrivacyPoint4),
+              const SizedBox(height: 16),
               Text(
-                context.l10n.settingsPrivacyOutro,
-                style: TextStyle(fontWeight: FontWeight.bold),
+                l10n.settingsPrivacyPermissionsTitle,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              bullet(l10n.settingsPrivacyPermCamera),
+              bullet(l10n.settingsPrivacyPermPhotos),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                bullet(l10n.settingsPrivacyPermHealthConnect),
+              const SizedBox(height: 8),
+              Text(
+                l10n.settingsPrivacyExportNote,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                l10n.settingsPrivacyOutro,
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.settingsGotIt),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(l10n.settingsGotIt),
+            ),
+          ],
+        );
+      },
     );
   }
 }
+
+/// 「清除所有数据」第一次确认的选择
+enum _ClearDataChoice { cancel, confirm, confirmAndResetSettings, exportFirst }
 
 /// 动画设置卡片
 class _AnimatedSettingsCard extends StatelessWidget {
@@ -2262,64 +2567,94 @@ class _ThemeModeOption extends StatelessWidget {
   }
 }
 
-/// 导出格式选项
+/// 导出格式选项：一张卡片 + 两个动作（分享 / 保存到本机）
 class _ExportFormatOption extends StatelessWidget {
   final ExportFormat format;
-  final VoidCallback onTap;
+  final VoidCallback onShare;
+  final VoidCallback onSaveToDevice;
 
   const _ExportFormatOption({
     required this.format,
-    required this.onTap,
+    required this.onShare,
+    required this.onSaveToDevice,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Icon(
-                format == ExportFormat.zip 
-                    ? Icons.folder_zip_outlined 
-                    : Icons.table_chart_outlined,
-                color: colorScheme.primary,
-                size: 32,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      format.label,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      format.description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  format == ExportFormat.zip
+                      ? Icons.folder_zip_outlined
+                      : Icons.table_chart_outlined,
+                  color: colorScheme.primary,
+                  size: 32,
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        format.label,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        format.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: onShare,
+                    icon: const Icon(Icons.ios_share_rounded, size: 18),
+                    label: Text(context.l10n.settingsExportShare),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onSaveToDevice,
+                    icon: const Icon(Icons.save_alt_rounded, size: 18),
+                    label: Text(
+                      context.l10n.settingsExportSaveToDevice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -2418,7 +2753,7 @@ class _PulsingHeartState extends State<_PulsingHeart>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
-    
+
     _scaleAnimation = Tween<double>(
       begin: 1.0,
       end: 1.1,
@@ -2426,8 +2761,20 @@ class _PulsingHeartState extends State<_PulsingHeart>
       parent: _pulseController,
       curve: Curves.easeInOut,
     ));
-    
-    _pulseController.repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce) {
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+        _pulseController.value = 0;
+      }
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -2625,11 +2972,13 @@ class _ParticleWidgetState extends State<_ParticleWidget>
         return Positioned(
           left: widget.center.dx + dx - 14,
           top: widget.center.dy + dy - 14,
-          child: Opacity(
-            opacity: opacity,
-            child: Transform.scale(
-              scale: scale,
-              child: child,
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: opacity,
+              child: Transform.scale(
+                scale: scale,
+                child: child,
+              ),
             ),
           ),
         );

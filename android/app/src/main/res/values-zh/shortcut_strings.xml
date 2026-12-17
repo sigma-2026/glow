@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">拍照记饮食</string>
+    <string name="shortcut_snap_meal_long">立即拍照记录饮食</string>
+    <string name="shortcut_quick_record_short">快速记录</string>
+    <string name="shortcut_quick_record_long">打开快速记录面板</string>
+</resources>

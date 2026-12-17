@@ -24,28 +24,34 @@ class DateChangeService with WidgetsBindingObserver {
   
   /// 日期变化回调
   VoidCallback? _onDateChanged;
-  
-  /// 初始化服务
+  bool _initialized = false;
+
+  /// 初始化服务（幂等，防止重复注册 lifecycle observer）
   void initialize({
     required VoidCallback onDateChanged,
   }) {
     _onDateChanged = onDateChanged;
     _lastKnownDate = AppDateUtils.today;
-    
-    // 注册应用生命周期观察者
-    WidgetsBinding.instance.addObserver(this);
-    
+
+    if (!_initialized) {
+      WidgetsBinding.instance.addObserver(this);
+      _initialized = true;
+    }
+
     // 启动定时检查
     _startTimer();
   }
-  
+
   /// 释放服务
   void dispose() {
     _timer?.cancel();
     _timer = null;
     _alignTimer?.cancel();
     _alignTimer = null;
-    WidgetsBinding.instance.removeObserver(this);
+    if (_initialized) {
+      WidgetsBinding.instance.removeObserver(this);
+      _initialized = false;
+    }
   }
   
   /// 启动定时器

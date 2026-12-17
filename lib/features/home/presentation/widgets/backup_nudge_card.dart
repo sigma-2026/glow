@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:glow_app/core/l10n/app_locales.dart';
@@ -142,11 +143,15 @@ class _BackupNudgeCardState extends ConsumerState<BackupNudgeCard> {
   Future<void> _export() async {
     setState(() => _exporting = true);
     try {
-      await ExportService.instance.exportAndShare(format: ExportFormat.zip);
-      // exportAndShare 走系统分享面板。用户是否真的把文件存下来了
-      // 我们无从得知，但「发起过完整备份」已经足够让它不再提醒 ——
-      // 反复追问会变成催办。
-      await _dismiss();
+      final status =
+          await ExportService.instance.exportAndShare(format: ExportFormat.zip);
+      // 用户在分享面板里真的选了一个目标才算备份成功；
+      // 直接划掉面板时保留卡片，用户可以直接再点一次。
+      if (status == ShareResultStatus.success) {
+        await _dismiss();
+      } else if (mounted) {
+        setState(() => _exporting = false);
+      }
     } catch (_) {
       // 失败时保留卡片，用户可以直接再点一次
       if (mounted) setState(() => _exporting = false);

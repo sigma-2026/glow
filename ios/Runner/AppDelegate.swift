@@ -3,16 +3,64 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var launchActionChannel: FlutterMethodChannel?
+  private var pendingLaunchAction: String?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     excludeAppDataFromSystemBackup()
+    if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
+      _ = handleShortcutItem(shortcutItem)
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let channel = FlutterMethodChannel(
+      name: "com.glow.app/launch_action",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "getInitialAction" {
+        let action = self?.pendingLaunchAction
+        self?.pendingLaunchAction = nil
+        result(action)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    launchActionChannel = channel
+  }
+
+  override func application(
+    _ application: UIApplication,
+    performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    completionHandler(handleShortcutItem(shortcutItem))
+  }
+
+  @discardableResult
+  func handleShortcutItem(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
+    let action: String?
+    switch shortcutItem.type {
+    case "com.glow.app.snap_meal":
+      action = "snap_meal"
+    case "com.glow.app.quick_record":
+      action = "quick_record"
+    default:
+      action = nil
+    }
+    guard let mapped = action else { return false }
+    if let channel = launchActionChannel {
+      channel.invokeMethod("onAction", arguments: mapped)
+    } else {
+      pendingLaunchAction = mapped
+    }
+    return true
   }
 
   /// 把 App 的 Documents 目录排除在 iCloud / iTunes 备份之外。

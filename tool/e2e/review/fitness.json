@@ -1,0 +1,203 @@
+{
+  "group": "fitness",
+  "items": [
+    {
+      "id": "fitness-01",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P2",
+      "root_cause": "睡眠/饮水在数据层就是布尔打卡：lib/data/repositories/sleep_repository.dart:38 saveRecord(date, bool isEarlySleep) 与 water_repository.dart:45 saveRecord(date, bool isEnoughWater)，模型无时长/毫升字段；减重目标区 lib/features/home/presentation/widgets/weight_overview_card.dart:482-601 _buildGoalSection 只算 current/target/diff 与 daysRemaining（core/services/preferences_service.dart:531），没有基于历史记录的速度/预计达成计算。",
+      "reason": "属实但本质是产品能力缺口而非缺陷：首页目标区确实只有 3 个数字 + 进度条（见 10/11 图），Goal progress 的睡眠/饮水口径是 Yes/No 二元（achievement_rate_chart.dart:368-490）。不过原建议②（睡眠/饮水改记数值）要改表结构+迁移+记录面板+所有统计，工作量 L 且与现有 1-tap 设计冲突，不适合与 ①③ 捆绑；重估为 P2（非崩溃、非阻塞）。",
+      "action": "拆小：① 在 weight_overview_card.dart _buildGoalSection 的 3 列统计下加一行纯前端计算的\"速度/预计\"：用 allWeightRecordsProvider 近 7 天首尾差值算周均速率，文案如 \"~0.6 kg/week · on track for Feb 17\" / \"behind pace by 1.4 kg\"（新增 ARB key weightGoalPaceOnTrack / weightGoalPaceBehind，17 个 ARB 补译）；② 目标线见 fitness-03；③ 睡眠/饮水数值化不建议在本轮做，若要最小回应，只在 Goal progress 卡副标题（chartsBasedOnDays）旁加一条口径说明即可。",
+      "effort": "M",
+      "risk": "速率文案在记录 <2 条或体重持平/反弹时需降级为不显示，避免除零或负速率误导；注意 lb 单位换算。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-02",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/features/fasting/presentation/widgets/fasting_home_card.dart:213-241 标题行把 statusTitle 和窗口时间段各包一层 Flexible 塞在 Row 里，还要与右侧 actionButton 抢宽度，英文 \"Eating window\" 被 ellipsis 截成 \"Eating win...\"；副标题走 l10n fastingUntilFastStarts（app_en.arb:1167 \"Starts at {time} · in {left}\"），同时出现起止时间和倒计时。",
+      "reason": "07 图确实可见 \"Eating win...\" 截断；代码第 215-239 行两个 Flexible 等分导致标题先被裁。但 body 里\"环里是 0 与 15%\"是误读：环中心显示的是 config.ratioLabel（\"16:8\"，fasting_home_card.dart:193），并非进度百分比；\"手动开始 13:18–05:18 与设置 Next day 12:00 不一致\"是 manualFastStartAt+target 的设计（fasting_calculator.dart:80-104），只在 fasting_sheet 里才有\"从最后一餐开始/撤销手动\"入口（fasting_sheet.dart:621）。",
+      "action": "最小改：fasting_home_card.dart 把时间范围从标题行挪走——标题行只留 statusTitle（单 Flexible，不截断），时间段拼进副标题（如 \"Eating window · 12:00–20:00 · ends in 6h 40m\"），en 的 fastingUntilFastStarts 文案改为 \"Ends in {left}\"（zh 改 \"还有 {left} 结束进食\"），各 ARB 同步。手动断食的\"提前开始\"说明可选：在 fasting_sheet 的 resetToSchedule 旁已有入口，不必加新 UI。",
+      "effort": "S",
+      "risk": "改 ARB 文案需重新 gen-l10n 并同步 17 个语言；注意 RTL 下时间段用 ltrNumber 包裹保持。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-03",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "两张图都用同一阈值决定是否把目标纳入 Y 轴：weight_page.dart:261-263 includeGoalInScale = 距离 <= dataSpan*3，charts weight_trend_chart.dart:237-239 同样逻辑；目标 72 距数据 78.6-80.4（span≥0.8→2.4）超过 3 倍，于是两张图都不画目标线且不给\"还差多少\"提示，目标只藏在 weight_page.dart:311-332 的绿色小 chip 和 weight_trend_chart.dart:348-368 的 HorizontalLine 里（被 includeGoalInScale 短路）。",
+      "reason": "属实：16/17 图 Weight 页 Y 轴 78.6–80.4 无目标线，44 图 Charts 页同样无目标线。但\"Charts 页是直线折线\"不准确——weight_trend_chart.dart:373 也是 isCurved: true（curveSmoothness 0.3），两处都是曲线，只是自绘 cubicTo 的 S 形更明显；X 轴 Today vs Dec 17、7D/30D/All vs 7D/30D/90D/All 的差异属实。建议合理但\"共用同一图表组件\"偏大。",
+      "action": "不重写图表：① weight_page.dart 和 weight_trend_chart.dart 在 includeGoalInScale 为 false 时，在图表卡片底部加一行 caption \"Goal 72.0 kg · 6.6 kg to go\"（复用现有 goalBadgeText/targetDisplay，新增 ARB key weightGoalToGo）；② weight_page.dart 的范围枚举 _Range 增加 90 天以与 Charts 对齐（3 行改动），或至少统一 X 轴末标签都走 formatShortMonthDay；③ 顶部 Wrap 间距在 17 图已很紧可顺手把 goalBadge 移到下一行。",
+      "effort": "S",
+      "risk": "低；注意 lb 单位与 RTL 数字。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-04",
+      "verdict": "duplicate",
+      "duplicate_of": "newbie-13",
+      "severity": "P2",
+      "root_cause": "lib/features/quick_record/presentation/glow_record_sheet.dart:1068-1077 _checkInExercise 直接 addExerciseCheckIn(date: ...) 不收集任何输入并 _finishNonPhotoSave 关闭面板；fast_camera_page.dart:478-483 _quickExerciseCheckIn 同样无 note。ExerciseRecord 模型（lib/data/models/exercise_record.dart）只有 imagePath/note，无类型/时长字段；exercise_page.dart:386-447 无图卡片统一标题 exerciseCheckIn。",
+      "reason": "与 newbie-13（运动只能一点即记，记完只有 1 item/1 time，不能写项目、时长）同源，保留 newbie-13。补充两点修正：无照片卡片其实只有紧凑一行（exercise_page.dart:386-447，见 40 图下半），\"683px 空白卡\"是把列表下方空白误当成卡片；40 图里两条卡靠时间 1:23 PM/1:19 PM 可区分。",
+      "action": "保留 newbie-13 的改法；可采纳 fitness-04 的最小项：exercise_page.dart _buildExerciseCard 无图分支标题优先显示 note 首行（有 note 时 title 用 note，副行再显示 \"Workout check-in · 时间\"），避免两条同名卡。",
+      "effort": "S",
+      "risk": "低；note 可能很长需 maxLines 截断。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-05",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "lib/features/fasting/providers/fasting_provider.dart:95-127 endFastNow 仅在 elapsed>=60 分钟时写 history（注释明确为防误触污染数据的刻意设计），<60 分钟静默丢弃且无反馈；achievement_rate_chart.dart:794-873 _buildFastingSummaryCard 用线性进度条 + \"{count} days reached\"（fastingChartCompleted，app_en.arb:1221），未出现在 _buildProgressSummary 里，也不说明 60 分钟门槛。",
+      "reason": "现象属实且已确认 60 分钟是设计（fasting_provider.dart:100），\"0 days reached\"本身不矛盾——分母是开启断食以来的天数（achievement_rate_chart.dart:808-819），空进度条+0 是正确语义。问题在于没有解释门槛，用户以为坏了。原建议①做成环+纳入 30 天总览收益小、改动大，重估 P3。",
+      "action": "只补说明不改结构：① 在 _buildFastingSummaryCard 的进度条下加一行 caption（新 ARB key fastingChartThresholdHint：\"Fasts of 60+ minutes count; shorter ones are ignored\" / \"断食满 60 分钟才计入达成天数\"）；② endFastNow 在 1<=elapsed<60 分钟时可返回 bool 并在 fasting_home_card.dart:146 的 showUndoSnackBar message 里换成 fastingEndedShortToast（\"Fast ended · under 1 hour, not counted\"）。",
+      "effort": "S",
+      "risk": "改 endFastNow 返回值需同时改 fasting_sheet.dart:519 调用点；ARB 需补 17 语。",
+      "verified_by": "code"
+    },
+    {
+      "id": "fitness-06",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "lib/features/meal/providers/meal_provider.dart:89-102 _autoEndFastIfActive 对当日、非 beverage 的餐食（拍照/相册/文字三路径都走 _saveOptimistic）自动 endFastNow()；snackbar 文案 l10n.homeLoggedMealEndedFast（app_en.arb:1238 \"Logged {mealType} · fast ended\"）。",
+      "reason": "自动结束断食属实，但\"Undo 撤的是这餐不是断食\"是误读：quick_capture_helper.dart:177-185 onUndo 删除餐食后若 wasFastingToday 会 fastingNotifier.restoreConfig(prevFasting) 一并恢复断食，meal_provider.dart:143-146 保存失败也会回滚。真实缺口只是文案没说明\"餐食会结束断食\"。原建议②弹确认框与\"两秒记一条\"的核心体验冲突，不采纳。",
+      "action": "仅改文案：homeLoggedMealEndedFast 的 en 改为 \"Logged {mealType} · fast ended (meals end fasting)\"、zh 改为 \"已记 {mealType} · 已自动结束断食（进食会结束断食）\"，其余 ARB 同步；可把 snackbar 的 Undo 语义说明保留即可，不加确认弹窗。",
+      "effort": "S",
+      "risk": "文案变长，snackbar 有两行 maxLines:2 上限（quick_capture_helper.dart:374）需确认不截断。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-07",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/features/settings/presentation/pages/settings_page.dart:730-763 _showUsernameDialog 的 TextEditingController 预填旧名、TextField autofocus 后未设置 selection（未全选/未置末），点按落在字符中间后 Android 的 del 键向前删字；保存后 toast 只显示 settingsUsernameSaved（app_en.arb:542 \"Name saved\"，settings_page.dart:765-776），不回显最终名字。",
+      "reason": "属实（02 图 dump 里 Name 显示 LeoFriend），但这是 Material TextField 的标准光标行为，不是渲染/数据 bug，降级 P3。建议的全选+清空按钮合理。",
+      "action": "settings_page.dart _showUsernameDialog 中：创建 controller 后设置 controller.selection = TextSelection(baseOffset: 0, extentOffset: text.length)（或 onTap 时全选），并在 decoration 加 suffixIcon 清空按钮；_saveUsername 里把 settingsUsernameSaved 改为带名字参数（新 ARB key 或复用 \"Saved: {name}\"）。",
+      "effort": "S",
+      "risk": "低；onTap 强制全选可能让用户想改中间某字时不方便，建议只做初始全选 + 清空按钮。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-08",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/features/home/presentation/widgets/weight_overview_card.dart:603-626 _goalChip：深色主题下 `final tint = isDark ? color : ...`，而文字色也是同一个 `color`（colorScheme.primary = coralText 亮珊瑚），等于同色底+同色字（对比度 1:1）；调用点 511/515/518 三态共用此函数。",
+      "reason": "属实且是明确的代码 bug：11 图/21 图胶囊是实心亮粉条读不出 \"62 days left\"。深色分支原意应是半透明/深色底，写错成直接填 color。与 designer-06（深色层级）、a11y-14（浅色三级文字 4.35:1）不同根因，不重复。",
+      "action": "weight_overview_card.dart _goalChip：isDark 时改为 `color.withValues(alpha: 0.16)` 作底、`border: color.withOpacity(0.45)`、文字保持 `color`（或底用 c.surface 高一层 + color 字），保证 12px/w600 文字对底 ≥4.5:1；顺手核对 successText（Achieved）与 chartNotAchieved（Expired）两态。",
+      "effort": "S",
+      "risk": "低；改后需在深浅两主题、三个状态各截图复核一次对比度。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-09",
+      "verdict": "duplicate",
+      "duplicate_of": "busy-11",
+      "severity": "P3",
+      "root_cause": "lib/features/home/presentation/widgets/today_records_summary.dart:47 _draftWeight 初值 60.0，:159-165 首次展开用 latestWeight ?? 60.0；:183-204 未触摸过时拦下保存并提示 recordWeightAdjustFirst（不会把假 60.0 写入库，但占位值语义仍误导）；长按加速在 :1003-1007（90ms 一跳，6 跳后翻倍）；直接输入藏在不点不明显的数字区 :1065-1075，快捷 chip 只有 ±0.5。",
+      "reason": "与 busy-11（首页内联体重步进默认 60.0 kg 占位）同一处代码同一现象，保留 busy-11；也与 newbie-07（直接输入藏在点数字里）高度重合。补充：body 说\"不调值无法保存\"正确，但长按其实有加速档（6 跳后 double step），过冲说法略夸张。",
+      "action": "在 busy-11 的基础上采纳本条的增量：today_records_summary.dart _InlineWeightStepper 的数字 Text 旁加一个 Icons.keyboard_outlined 或 caption \"点击可输入\"（新 ARB key recordWeightTapToType），并为无历史体重时把占位显示改为 \"--\" 而不是 60.0。",
+      "effort": "S",
+      "risk": "占用一行宽度，大字号下注意 Row 溢出（已有 FittedBox）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-10",
+      "verdict": "invalid",
+      "severity": "P3",
+      "root_cause": "lib/features/quick_record/presentation/glow_record_sheet.dart:240-279 _loadWeight 先按所选日期查 weightByDateProvider，查不到才回退 latestWeightProvider（本身按 date DESC 取最新，即\"按时间最近\"），并用 _weightIsCarriedOver 标记显示提示 recordCarriedOverHint（app_en.arb:338，app_zh.arb:138 为中文\"这一天还没有记录，已带入最近一次的体重，可直接微调\"）。",
+      "reason": "误读：① 回填值就是按时间最近一次的体重，不是\"最新今天的值\"（13/14 图里选 12-15 时最近一次确实就是今天 78.6，因为没有更近的历史）；② 提示文案在 ARB 有中文翻译，\"提示是英文且小字\"可能是当时系统语言/字号，非缺陷；③ 提示已明确说明来源与可修改。剩下只是措辞偏好，不构成问题。",
+      "action": "",
+      "effort": "S",
+      "risk": "",
+      "verified_by": "code"
+    },
+    {
+      "id": "fitness-11",
+      "verdict": "invalid",
+      "severity": "P3",
+      "root_cause": "lib/features/charts/presentation/widgets/weight_trend_chart.dart:112 _filterRecords(records) 按 _selectedRange 真实过滤（:200-213），切换会更新 _selectedRange 并重算图表与统计；_buildRangeChip（:170-198）选中态底色 surface + w600 加粗。",
+      "reason": "误读：三条记录全在 7 天内（Dec 13/15/17），7D/30D/90D/All 过滤后是同一集合所以文本相同——数据巧合，不是切换失效；44 图可见 7D 胶囊已高亮。唯一站得住的是一条体验建议（标题下显示当前范围），非 bug。",
+      "action": "可选打磨（不作为缺陷）：weight_trend_chart.dart 标题行 chartsWeightTrend 旁加当前范围与条数 caption（如 \"Last 7 days · 3 entries\"），复用现有 ARB 或新增 key；成本 S，可随 fitness-03 一并做。",
+      "effort": "S",
+      "risk": "低。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-12",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/features/data_overview/presentation/pages/data_overview_page.dart:1398-1430 _buildStatusItem：isAchieved==null（当天没记该项）时仍画一个半透明灰图标 + 标签，不显示任何\"未记录\"文字，与 Today 卡实心绿勾并列时语义含糊；对比体重格（:1205-1213）在无值时明确显示 commonNotRecorded。",
+      "reason": "30 图确实如此（Dec 15 / Dec 13 只有体重，但 Early sleep 月亮和水滴空心图标照常出现），属实。同理 34 图详情区有空白，但日历详情只列已记录项（:534-619）是正确的。",
+      "action": "data_overview_page.dart _buildStatusItem：isAchieved==null 时在图标下方加一行 caption（复用 l10n.commonNotRecorded）并把图标改成 outline 灰；或简单隐藏未记录项只保留已记录，推荐前者保持 3 列对齐。",
+      "effort": "S",
+      "risk": "低；列表卡高度会微增，注意大字号下 Column 溢出。",
+      "verified_by": "screenshot"
+    },
+    {
+      "id": "fitness-13",
+      "verdict": "duplicate",
+      "duplicate_of": "newbie-15",
+      "severity": "P3",
+      "root_cause": "lib/features/charts/presentation/widgets/achievement_rate_chart.dart:380-385 睡眠/饮水达成率分母 = achieved+notAchieved（该项有记录的天数）；:583-586 零食/饮料控制率分母 = hasDays+noDays（有饮食记录的天）；:257-366 记录天数饼图分母 trackedDays = 任意记录天（含只记体重的天，_loggingDaysStats :974-997）。三种口径同页并存且无公式说明。",
+      "reason": "代码确认三套分母口径与截图 27（100.0% / Based on 1 day with records / 29 other days not logged）一致；但\"没记录也显示 100%\"已在 newbie-15 里报告、\"信息密度高/术语拗口\"在 designer-11 里报告，本条是同一页面的口径补充，保留 newbie-15 为主，designer-11 为辅。",
+      "action": "在 newbie-15 的改法上叠加：统一副标题措辞——chartsBasedOnDays 的 en 改为 \"{count} days logged · rate = on-track ÷ logged\"（或给\"记录天数\"与\"达标率\"分别标注分母），并在 progress 汇总卡标题 chartsGoalProgress 下加一行口径说明。",
+      "effort": "S",
+      "risk": "文案变长会影响饼图右侧窄列换行，需实测。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-14",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "分享文案写死 lib/l10n/app_en.arb:814 shareText \"My health check-ins #Glow\"（share_page.dart:154-162 直接取用，不带任何数值）；分享卡 lib/features/share/presentation/widgets/share_card.dart 只渲染体重+四个达标格，没有 weightGoalProvider 的目标进度行；隐私开关实际已有 hideWeight 与 hideNotes（share_page.dart:36、:289-290，31 图可见两个 chip）。",
+      "reason": "属实但 body 里\"无遮住体重以外的隐私控制\"不准确——31 图已有 Hide weight 和 Hide notes 两个开关。\"缺减重目标版式\"是新增功能诉求，降级 P3 并缩到最小。",
+      "action": "最小落地方案：share_card.dart 在体重卡下方（有 goal 时）加一行 \"Goal 72.0 kg · 62 days left\"（读 weightGoalProvider，复用 weightGoalDaysLeft 文案），hideWeight 打开时该行随体重一起隐藏；share_page.dart:154 的 shareText 可选改为 params 带关键数字（如 \"Today's check-in: 78.6 kg · #Glow\"，保留旧 key 作无体重/隐藏体重时回退）。不做完整\"减重主题版式\"。",
+      "effort": "M",
+      "risk": "分享卡是图片导出，新增行需确认在小屏/大字号不溢出；要同步更新导出相关测试。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "fitness-15",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/features/fasting/presentation/fasting_sheet.dart:343-355 + _DayWindowBar/_DayWindowPainter（:774-880）：24h 时间条其实已用 fastColor=蜂蜜色填 [start..24]+[00..end]、eatColor=绿色 30% 填剩余段，但条高只有 10px、无图例/文字标签，跨午夜只是两段同色分处两端，看不出是同一轮断食。",
+      "reason": "04 图核实：时间条存在且着色正确（20:00→次日 12:00 的蜂蜜色在两端），但肉眼看不出颜色含义，也无\"断食/进食\"标注；\"时长联动是对的\"也属实。跨天仅靠 \"Next day 12:00\" 文字。属于可读性改进，P3 合理。",
+      "action": "fasting_sheet.dart _DayWindowBar：在 00/06/12/18/24 刻度下加一行图例（两个色块 + l10n.fastingPhaseFasting / fastingPhaseEating 现有 key），条高 10→12 并给跨午夜在 00/24 处加一个小箭头或虚线标记；首页卡片与设置用词差异（进食窗口 vs 断食区间）在 legend 里各标明即可，不必改卡片文案。",
+      "effort": "S",
+      "risk": "低；需检查 2.0× 字号下 legend 换行。",
+      "verified_by": "screenshot"
+    },
+    {
+      "id": "fitness-16",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "lib/features/quick_record/presentation/quick_capture_helper.dart:95-122 运动拍照/打卡分支的 snackbar 只有 \"Logged Exercise\" + Undo，没有 Add note 动作；而餐食分支 _showMealCapturedSnackBar（:165-186、:345-433）已有缩略图 + Change meal type + Undo。运动照片记录后补备注只能走 exercise_page.dart 三点菜单 Edit note。",
+      "reason": "核心痛点（运动拍照后 2 秒内无法快捷补备注/类型）属实，但\"没有缩略图/餐名\"不对——餐食 snackbar 有 _MiniThumb 缩略图和餐别（Change meal type），运动也有 Undo。与 fitness-04/newbie-13（运动记录缺结构化字段）相关但不完全重复：本条是 snackbar 动作。",
+      "action": "quick_capture_helper.dart:211-222 运动分支改用带 action 的自定义 snackbar，在 Undo 旁加 \"Add note\"（新 ARB key cameraAddNote），点击弹出与 exercise_page.dart 现有 edit-note 对话框相同的单行输入，调用 exerciseNotifier.updateExerciseNote(record.id, note)（已有能力）；新增时长/运动类型 chips 属于数据模型改动，推迟。",
+      "effort": "M",
+      "risk": "snackbar 4-6 秒定时关闭，点击 Add note 后需 hideCurrentSnackBar 再弹窗；要确认 record.id 已经 resolve（saveFuture 完成）。",
+      "verified_by": "code"
+    },
+    {
+      "id": "fitness-17",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/features/data_overview/presentation/pages/data_overview_page.dart:1625-1675 _RecordRingPainter.paint 里 recordTypes 只放了单项 `(hasRecord: hasAny, color: ringColor)`，注释说\"计算有记录的类型数量\"但实际永远只有 1 段，所以任何有记录的日期都画成同一个整圈，看不出记了哪几项。",
+      "reason": "29 图核实 12-13/12-15/12-17 的环确实是同一种单色整环（只区分有无记录）。建议的\"分色/分段环\"合理，`_RecordRingPainter` 本身已预留多段绘制逻辑（sweepAngle = availableAngle / activeRecords.length），补全 recordTypes 即可。与 fitness-12 同属 overview 日的可读性问题但位置不同（日历格 vs 详情卡），不判 duplicate。",
+      "action": "data_overview_page.dart _buildDayCell 把 DailySummary 传给 _RecordRingPainter，按 hasWeight/hasSleep/hasWater/hasMeals/hasExercises/hasFasting 填 recordTypes 并各用 GlowColors.weight/meal/exercise/water/sleep 等模块色，环按记录项数分 N 段（painter 已支持）；不做图例或只在 Overview 顶部加一行小图例（可选 S 增量）。",
+      "effort": "M",
+      "risk": "小环 40px 上 5-6 段弧会很密，段数多时需考虑最小弧长或改成圆点布局；注意 shouldRepaint 要比对 summary 内容而非引用。",
+      "verified_by": "multiple"
+    }
+  ],
+  "duplicates": [
+    ["fitness-04", "newbie-13"],
+    ["fitness-09", "busy-11", "newbie-07"],
+    ["fitness-13", "newbie-15", "designer-11"],
+    ["fitness-01", "fitness-03"],
+    ["fitness-12", "fitness-17"]
+  ],
+  "notes": "1) 结论分布：confirmed 7（fitness-02,03,07,08,12,15,17），confirmed_needs_rework 5（01,05,06,14,16），duplicate 3（04→newbie-13、09→busy-11、13→newbie-15），invalid 2（10,11）。2) 最重要隐藏 bug：fitness-08 的 weight_overview_card.dart:607-621 _goalChip 深色分支把底色写成与文字同色（tint = color），是三态胶囊在深色模式全不可读，和 a11y/designer 报告里的对比度条目不同根因，修了它不用动全局 token。3) 断食相关 3 条（fitness-02/05/06/15）各自根因不同但都集中在 fasting_home_card.dart + fasting_sheet.dart + app_*.arb 的 fasting* / homeLoggedMealEndedFast 文案，可以一个 ARB PR 一起改；fitness-06 的 Undo 其实已恢复断食（quick_capture_helper.dart:181-182），别按原报告去加确认弹窗。4) fitness-03 与 fitness-01 的\"目标线/离目标还差多少\"是同一建议，建议合并成一条任务（weight_page.dart 与 weight_trend_chart.dart 两处 includeGoalInScale 阈值 + goal 文案）。5) overview 两条（fitness-12/17）都在 data_overview_page.dart 的 _buildDayCell/_RecordRingPainter 与 _buildStatusItem 附近，可一并改。6) 涉及改 ARB 的条目（02/05/06/07/09/14/16）都需要跑 gen-l10n 并补全 17 个语言，测试里如有 golden/文案快照要同步（未运行测试，需主协调者确认）。7) 设备未上机：全部结论由源码 + 已有截图定论（fitness-03/08/11 用截图 11/16/44 验证），未操作模拟器、无需 unlock。"
+}

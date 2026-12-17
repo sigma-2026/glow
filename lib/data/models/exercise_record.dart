@@ -52,6 +52,7 @@ class ExerciseRecord {
     String? date,
     String? imagePath,
     String? note,
+    bool clearNote = false,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -59,7 +60,7 @@ class ExerciseRecord {
       id: id ?? this.id,
       date: date ?? this.date,
       imagePath: imagePath ?? this.imagePath,
-      note: note ?? this.note,
+      note: clearNote ? null : (note ?? this.note),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">Mahlzeit knipsen</string>
+    <string name="shortcut_snap_meal_long">Foto einer Mahlzeit aufnehmen</string>
+    <string name="shortcut_quick_record_short">Schnellerfassung</string>
+    <string name="shortcut_quick_record_long">Schnellerfassung öffnen</string>
+</resources>

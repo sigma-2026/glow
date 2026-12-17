@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:riverpod/riverpod.dart';
 
 /// 契约测试：导入 / 清除数据后必须刷新所有的数据 provider。
 ///
@@ -90,12 +89,13 @@ void main() {
       }
       // 部分被 inflight 的 provider 只在导航/首页里引用，一并查一遍。
       for (final extra in [
-        'lib/features/home/presentation/widgets/today_summary_card.dart',
+        'lib/core/providers/habit_targets_provider.dart',
         // 导入备份会覆盖设置（用户名/目标/主题/语言）与花园，
         // 这几个 Notifier 只在构造时读一次设置，必须一起重建。
         'lib/core/theme/app_theme.dart',
         'lib/core/l10n/app_locales.dart',
         'lib/features/garden/providers/garden_provider.dart',
+        'lib/features/fasting/providers/fasting_provider.dart',
       ]) {
         final f = File(extra);
         if (f.existsSync()) allSources.write(f.readAsStringSync());

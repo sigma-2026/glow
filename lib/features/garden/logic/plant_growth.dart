@@ -56,7 +56,8 @@ int computeGrownDays({
   }
 
   final counted = recorded.length;
-  return counted > highWater ? counted : highWater;
+  final next = counted > highWater ? counted : highWater;
+  return next > kPlantRoundTarget ? kPlantRoundTarget : next;
 }
 
 /// 结算生长，并在刚好长成时产出标本。
@@ -93,9 +94,10 @@ GrowthResult settleGrowth({
   // 写成 today 会让区间看起来比实际长。
   final end = _lastRecordedDateInRound(summaries, plant.roundStart, today) ??
       today;
+  final settledPlant = updated.copyWith(maturedEndDate: end);
 
   return GrowthResult(
-    plant: updated,
+    plant: settledPlant,
     justMatured: true,
     newSpecimen: PlantSpecimen(
       species: plant.species,

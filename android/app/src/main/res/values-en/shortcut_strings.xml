@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">Snap meal</string>
+    <string name="shortcut_snap_meal_long">Snap a meal photo</string>
+    <string name="shortcut_quick_record_short">Quick record</string>
+    <string name="shortcut_quick_record_long">Open quick record sheet</string>
+</resources>

@@ -116,20 +116,63 @@ class DailySummaryRepository {
     return summaries;
   }
 
-  /// 获取所有每日汇总（按日期降序）
+  /// 获取所有每日汇总（按日期降序，不截断历史）
   Future<List<DailySummary>> getAllSummaries() async {
-    // 获取一个足够大的日期范围
-    final endDate = DateTime.now();
-    final startDate = endDate.subtract(const Duration(days: 365 * 2)); // 两年数据
-    
-    return getSummariesInRange(startDate, endDate);
+    final results = await Future.wait([
+      _weightRepository.getAllRecords(),
+      _sleepRepository.getAllRecords(),
+      _waterRepository.getAllRecords(),
+      _mealRepository.getAllRecords(),
+      _exerciseRepository.getAllRecords(),
+    ]);
+
+    final weights = results[0] as List;
+    final sleeps = results[1] as List;
+    final waters = results[2] as List;
+    final meals = results[3] as List;
+    final exercises = results[4] as List;
+
+    final weightMap = {for (var w in weights) w.date: w};
+    final sleepMap = {for (var s in sleeps) s.date: s};
+    final waterMap = {for (var w in waters) w.date: w};
+    final mealMap = <String, List<dynamic>>{};
+    final exerciseMap = <String, List<dynamic>>{};
+
+    for (final meal in meals) {
+      mealMap.putIfAbsent(meal.date, () => []).add(meal);
+    }
+    for (final exercise in exercises) {
+      exerciseMap.putIfAbsent(exercise.date, () => []).add(exercise);
+    }
+
+    final allDates = <String>{
+      ...weightMap.keys,
+      ...sleepMap.keys,
+      ...waterMap.keys,
+      ...mealMap.keys,
+      ...exerciseMap.keys,
+    };
+    final sortedDates = allDates.toList()..sort((a, b) => b.compareTo(a));
+
+    return [
+      for (final date in sortedDates)
+        DailySummary(
+          date: date,
+          weight: weightMap[date],
+          sleep: sleepMap[date],
+          water: waterMap[date],
+          meals: (mealMap[date] ?? []).cast(),
+          exercises: (exerciseMap[date] ?? []).cast(),
+        ),
+    ];
   }
 
   /// 获取最近 N 天的每日汇总
   Future<List<DailySummary>> getRecentSummaries(int days) async {
-    final endDate = DateTime.now();
-    final startDate = endDate.subtract(Duration(days: days - 1));
-    
+    final now = DateTime.now();
+    final endDate = DateTime(now.year, now.month, now.day);
+    final startDate = DateTime(now.year, now.month, now.day - (days - 1));
+
     return getSummariesInRange(startDate, endDate);
   }
 }

@@ -1,9 +1,10 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:glow_app/core/animations/animation_config.dart';
+import 'package:glow_app/core/widgets/glow_thumb_bar.dart';
 import 'package:glow_app/l10n/app_localizations.dart';
 import 'package:glow_app/features/home/presentation/pages/home_page.dart';
 import 'package:glow_app/features/weight/presentation/pages/weight_page.dart';
-import 'package:glow_app/features/weight/presentation/pages/weight_input_page.dart';
 import 'package:glow_app/features/meal/presentation/pages/meal_page.dart';
 import 'package:glow_app/features/exercise/presentation/pages/exercise_page.dart';
 import 'package:glow_app/features/sleep/presentation/pages/sleep_page.dart';
@@ -12,16 +13,20 @@ import 'package:glow_app/features/charts/presentation/pages/charts_page.dart';
 import 'package:glow_app/features/data_overview/presentation/pages/data_overview_page.dart';
 import 'package:glow_app/features/settings/presentation/pages/settings_page.dart';
 import 'package:glow_app/features/photo_viewer/presentation/pages/photo_viewer_page.dart';
+import 'package:glow_app/features/quick_record/presentation/fast_camera_page.dart';
 import 'package:glow_app/features/share/presentation/pages/share_page.dart';
 
 /// 应用路由管理器 - 业界顶尖动画效果
+/// 根导航器 key：全局浮条（SnackBar）的附加动作需要在任意页面之上弹对话框，
+/// 而 SnackBar 挂在根 ScaffoldMessenger 上，拿不到页面自己的 Navigator。
+final GlobalKey<NavigatorState> glowNavigatorKey = GlobalKey<NavigatorState>();
+
 class AppRouter {
   AppRouter._();
 
   // 路由名称常量
   static const String home = '/';
   static const String weight = '/weight';
-  static const String weightInput = '/weight/input';
   static const String meal = '/meal';
   static const String exercise = '/exercise';
   static const String sleep = '/sleep';
@@ -31,6 +36,7 @@ class AppRouter {
   static const String settings = '/settings';
   static const String photoViewer = '/photo-viewer';
   static const String share = '/share';
+  static const String fastCamera = '/fast-camera';
 
   /// 路由生成器
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -39,43 +45,64 @@ class AppRouter {
         return _buildRoute(const HomePage(), settings, isRoot: true);
       
       case weight:
-        return _buildRoute(const WeightPage(), settings);
-      
-      case weightInput:
         final args = settings.arguments as Map<String, dynamic>?;
         return _buildRoute(
-          WeightInputPage(
-            selectedDate: args?['selectedDate'] as DateTime?,
-            existingWeight: args?['existingWeight'] as double?,
-          ),
+          WeightPage(initialDate: args?['initialDate'] as DateTime?),
           settings,
-          type: _TransitionType.slideUp,
         );
       
       case meal:
-        return _buildRoute(const MealPage(), settings);
-      
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _buildRoute(
+          MealPage(initialDate: args?['initialDate'] as DateTime?),
+          settings,
+        );
+
       case exercise:
-        return _buildRoute(const ExercisePage(), settings);
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _buildRoute(
+          ExercisePage(initialDate: args?['initialDate'] as DateTime?),
+          settings,
+        );
       
       case sleep:
-        return _buildRoute(const SleepPage(), settings);
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _buildRoute(
+          SleepPage(initialDate: args?['initialDate'] as DateTime?),
+          settings,
+        );
       
       case water:
-        return _buildRoute(const WaterPage(), settings);
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _buildRoute(
+          WaterPage(initialDate: args?['initialDate'] as DateTime?),
+          settings,
+        );
       
       case charts:
         return _buildRoute(const ChartsPage(), settings);
       
       case dataOverview:
-        return _buildRoute(const DataOverviewPage(), settings);
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _buildRoute(
+          DataOverviewPage(initialViewMode: args?['initialViewMode'] as ViewMode?),
+          settings,
+        );
       
       case AppRouter.settings:
         return _buildRoute(const SettingsPage(), settings);
       
       case photoViewer:
         final args = settings.arguments as Map<String, dynamic>?;
-        final imagePath = args?['imagePath'] as String?;
+        final imagePaths = (args?['imagePaths'] as List<dynamic>?)
+            ?.whereType<String>()
+            .where((s) => s.isNotEmpty)
+            .toList();
+        final heroTags = (args?['heroTags'] as List<dynamic>?)
+            ?.map((e) => e?.toString() ?? '')
+            .toList();
+        final imagePath = args?['imagePath'] as String? ??
+            (imagePaths != null && imagePaths.isNotEmpty ? imagePaths.first : null);
         if (imagePath == null || imagePath.isEmpty) {
           // 路由错误页在主 isolate 构建，用当前语言的文案；
           // 没有 context 时 AppLocales 已由 MaterialApp.builder 绑定。
@@ -89,6 +116,9 @@ class AppRouter {
           PhotoViewerPage(
             imagePath: imagePath,
             heroTag: args?['heroTag'] as String?,
+            imagePaths: imagePaths,
+            heroTags: heroTags,
+            initialIndex: args?['initialIndex'] as int? ?? 0,
           ),
           settings,
           type: _TransitionType.fade,
@@ -99,6 +129,13 @@ class AppRouter {
           const SharePage(),
           settings,
           type: _TransitionType.slideUp,
+        );
+
+      case fastCamera:
+        return _buildRoute(
+          const FastCameraPage(),
+          settings,
+          type: _TransitionType.fade,
         );
       
       default:
@@ -126,13 +163,19 @@ class AppRouter {
       );
     }
 
+    if (type == _TransitionType.slide) {
+      return CupertinoPageRoute<T>(
+        settings: settings,
+        builder: (_) => page,
+      );
+    }
+
     return PageRouteBuilder<T>(
       settings: settings,
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         switch (type) {
           case _TransitionType.slide:
-            return _buildSlideTransition(animation, secondaryAnimation, child);
           case _TransitionType.slideUp:
             return _buildSlideUpTransition(animation, child);
           case _TransitionType.fade:
@@ -143,86 +186,6 @@ class AppRouter {
       },
       transitionDuration: AnimationConfig.pageTransition,
       reverseTransitionDuration: AnimationConfig.pageReverseTransition,
-    );
-  }
-
-  /// iOS 风格水平滑动 - 最流畅
-  static Widget _buildSlideTransition(
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    // 新页面从右滑入
-    final slideIn = Tween<Offset>(
-      begin: const Offset(1.0, 0.0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: animation,
-      curve: AnimationConfig.iosCurve,
-    ));
-
-    // 当前页面视差滑出
-    final slideOut = Tween<Offset>(
-      begin: Offset.zero,
-      end: const Offset(-0.25, 0.0),
-    ).animate(CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: AnimationConfig.iosCurve,
-    ));
-
-    // 新页面淡入
-    final fadeIn = CurvedAnimation(
-      parent: animation,
-      curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
-    );
-
-    // 当前页面轻微暗淡
-    final fadeOut = Tween<double>(
-      begin: 1.0,
-      end: 0.92,
-    ).animate(CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: AnimationConfig.iosCurve,
-    ));
-
-    // 新页面阴影
-    final elevation = Tween<double>(
-      begin: 0.0,
-      end: 8.0,
-    ).animate(CurvedAnimation(
-      parent: animation,
-      curve: AnimationConfig.standardCurve,
-    ));
-
-    return SlideTransition(
-      position: slideOut,
-      child: FadeTransition(
-        opacity: fadeOut,
-        child: SlideTransition(
-          position: slideIn,
-          child: FadeTransition(
-            opacity: fadeIn,
-            child: AnimatedBuilder(
-              animation: elevation,
-              builder: (context, child) {
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.15),
-                        blurRadius: elevation.value * 2,
-                        offset: Offset(-elevation.value / 2, 0),
-                      ),
-                    ],
-                  ),
-                  child: child,
-                );
-              },
-              child: child,
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -331,7 +294,17 @@ class _RouteErrorPage extends StatelessWidget {
       _RouteError.pageNotFound =>
         l10n.routePageNotFound(routeName ?? ''),
     };
-    return Scaffold(body: Center(child: Text(text)));
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(text, textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+      bottomNavigationBar: const GlowThumbBar(),
+    );
   }
 }
 

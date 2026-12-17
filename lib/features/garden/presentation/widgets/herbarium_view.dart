@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
+import 'package:glow_app/core/utils/number_format.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
 import 'package:glow_app/features/garden/models/garden_state.dart';
 import 'package:glow_app/features/garden/models/plant_species.dart';
 import 'package:glow_app/features/garden/presentation/garden_sheet.dart';
 import 'package:glow_app/features/garden/presentation/widgets/plant_motion.dart';
+import 'package:glow_app/features/garden/presentation/widgets/plant_share_card.dart';
 import 'package:glow_app/features/garden/presentation/widgets/plant_view.dart';
 import 'package:glow_app/features/garden/providers/garden_provider.dart';
 
@@ -25,6 +28,8 @@ class HerbariumView extends ConsumerWidget {
     if (view.specimens.isEmpty) {
       return _buildEmpty(context);
     }
+
+    final isLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.35;
 
     return HerbariumStagger(
       duration: Duration(
@@ -68,11 +73,11 @@ class HerbariumView extends ConsumerWidget {
             24,
           ),
           sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: isLargeText ? 2 : 3,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 0.78,
+              childAspectRatio: isLargeText ? 0.85 : 0.78,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
@@ -100,9 +105,9 @@ class HerbariumView extends ConsumerWidget {
     final l10n = context.l10n;
     final c = context.glowColors;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+      child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -113,7 +118,7 @@ class HerbariumView extends ConsumerWidget {
                 color: c.successSoft,
                 shape: BoxShape.circle,
               ),
-              child: Center(
+              child: const Center(
                 child: PlantImage(
                   species: PlantSpecies.mint,
                   stage: 4,
@@ -134,25 +139,29 @@ class HerbariumView extends ConsumerWidget {
               style: context.glowText.caption,
             ),
             const SizedBox(height: 18),
-            GestureDetector(
-              onTap: () => showGardenSheet(context),
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 11,
-                ),
-                decoration: BoxDecoration(
-                  color: c.sunken,
-                  borderRadius: BorderRadius.circular(GlowRadius.md),
-                ),
-                child: Text(
-                  l10n.plantChooseTitle,
-                  style: TextStyle(
-                    fontFamily: GlowFonts.body,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: c.ink,
+            Semantics(
+              button: true,
+              label: l10n.plantChooseTitle,
+              child: GlowPressable(
+                onTap: () => showGardenSheet(context),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.sunken,
+                    borderRadius: BorderRadius.circular(GlowRadius.md),
+                  ),
+                  child: Text(
+                    l10n.plantChooseTitle,
+                    style: TextStyle(
+                      fontFamily: GlowFonts.body,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: c.ink,
+                    ),
                   ),
                 ),
               ),
@@ -173,6 +182,7 @@ Future<void> _showSpecimenDetail(
     BuildContext context, PlantSpecimen specimen) {
   return showModalBottomSheet(
     context: context,
+    barrierLabel: context.l10n.sheetDismissLabel,
     isScrollControlled: true,
     useSafeArea: false,
     backgroundColor: Colors.transparent,
@@ -199,88 +209,149 @@ class _SpecimenDetailSheet extends StatelessWidget {
           : '${s.month}.${s.day} – ${e.month}.${e.day}';
     }
 
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(GlowRadius.xl),
-        border: Border.all(color: c.hairline),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: c.hairline,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: 220,
-            child: WindowsillScene(
-              species: specimen.species,
-              stage: 4,
-              height: 220,
-              // 详情面板的背景是浅色卡片，场景也必须用浅色版，
-              // 否则深色模式下会出现「深色房间贴在奶油卡片上」
-              forceLight: true,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            specimen.species.label,
-            style: TextStyle(
-              fontFamily: GlowFonts.display,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: c.ink,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            range,
-            style: TextStyle(
-              fontFamily: GlowFonts.body,
-              fontSize: 12,
-              color: c.inkTertiary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.plantSpecimenDays(specimen.days),
-            style: const TextStyle(
-              fontFamily: GlowFonts.body,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: GlowColors.exercise,
-            ),
-          ),
-          const SizedBox(height: 18),
-          GestureDetector(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.sunken,
-                borderRadius: BorderRadius.circular(GlowRadius.md),
-              ),
-              child: Text(
-                l10n.commonClose,
-                style: TextStyle(
-                  fontFamily: GlowFonts.body,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: c.inkOnWarm,
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        margin: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(GlowRadius.xl),
+          border: Border.all(color: c.hairline),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.hairline,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-            ),
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 220,
+                child: WindowsillScene(
+                  species: specimen.species,
+                  stage: 4,
+                  height: 220,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                specimen.species.label,
+                style: TextStyle(
+                  fontFamily: GlowFonts.display,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                ltrNumber(range),
+                style: TextStyle(
+                  fontFamily: GlowFonts.body,
+                  fontSize: 12,
+                  color: c.inkTertiary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.plantSpecimenDays(specimen.days),
+                style: TextStyle(
+                  fontFamily: GlowFonts.body,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: c.successText,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: l10n.plantShareAction,
+                      child: GlowPressable(
+                        onTap: () {
+                          final navigator = Navigator.of(context);
+                          navigator.pop();
+                          showPlantShareCardSheet(
+                            navigator.context,
+                            specimen: specimen,
+                          );
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 46),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: c.coralSoft,
+                            borderRadius: BorderRadius.circular(GlowRadius.md),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.ios_share,
+                                  size: 16, color: c.coralText),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  l10n.plantShareAction,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: GlowFonts.body,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.coralText,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: l10n.commonClose,
+                      child: GlowPressable(
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 46),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: c.sunken,
+                            borderRadius: BorderRadius.circular(GlowRadius.md),
+                          ),
+                          child: Text(
+                            l10n.commonClose,
+                            style: TextStyle(
+                              fontFamily: GlowFonts.body,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: c.inkOnWarm,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -350,7 +421,7 @@ class _SpecimenCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _rangeLabel(),
+                  ltrNumber(_rangeLabel()),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -368,7 +439,7 @@ class _SpecimenCard extends StatelessWidget {
                     fontFamily: GlowFonts.body,
                     fontSize: 9,
                     fontWeight: FontWeight.w500,
-                    color: GlowColors.exercise,
+                    color: c.successText,
                   ),
                 ),
               ],

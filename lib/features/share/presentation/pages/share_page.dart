@@ -1,12 +1,18 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
+import 'package:glow_app/core/theme/glow_tokens.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
 import 'package:glow_app/core/widgets/glow_thumb_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/data/models/daily_summary.dart';
 import 'package:glow_app/data/repositories/daily_summary_repository.dart';
+import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/share/presentation/widgets/share_card.dart';
 import 'package:glow_app/core/services/share_image_service.dart';
+import 'package:glow_app/core/utils/date_utils.dart';
+import 'package:glow_app/features/quick_record/presentation/glow_record_sheet.dart';
 import 'package:intl/intl.dart';
 
 /// 分享页面 - 生成精美的打卡图片并分享
@@ -28,6 +34,8 @@ class _SharePageState extends ConsumerState<SharePage> {
   // 日期范围选择
   DateTimeRange? _selectedRange;
   int _selectedPreset = 0; // 0=今天, 1=最近7天, 2=最近30天, 3=自定义
+  bool _hideWeight = false;
+  bool _hideNotes = true;
 
   @override
   void initState() {
@@ -35,17 +43,21 @@ class _SharePageState extends ConsumerState<SharePage> {
     _loadTodayData();
   }
 
+  Set<String> _fastingDates() {
+    final config = ref.read(fastingNotifierProvider);
+    if (!config.enabled) return const {};
+    return {for (final e in config.history) e.date};
+  }
+
   Future<void> _loadTodayData() async {
     setState(() => _isLoading = true);
     try {
       final today = await _repository.getTodaySummary();
+      final fastingDates = _fastingDates();
       if (mounted) {
         setState(() {
-          // 与「最近 7 天 / 30 天」路径保持一致：当天没有任何记录时
-          // getTodaySummary() 返回的是**空汇总对象**而不是 null，
-          // 直接用会生成一张四项全空的卡片，还能分享出去。
-          // 过滤后 _summaries 为空，页面会走已有的「暂无打卡记录」空态。
-          final hasRecord = today.hasAnyRecord;
+          final hasRecord =
+              today.hasAnyRecord || fastingDates.contains(today.date);
           _summaries = hasRecord ? [today] : <DailySummary>[];
           _selectedPreset = 0;
           _isLoading = false;
@@ -57,13 +69,42 @@ class _SharePageState extends ConsumerState<SharePage> {
     }
   }
 
+  List<DailySummary> _mergeWithFasting(
+    List<DailySummary> raw,
+    Set<String> fastingDates, {
+    required String startDateStr,
+    required String endDateStr,
+  }) {
+    final byDate = <String, DailySummary>{
+      for (final s in raw)
+        if (s.hasAnyRecord || fastingDates.contains(s.date)) s.date: s,
+    };
+    for (final d in fastingDates) {
+      if (d.compareTo(startDateStr) >= 0 &&
+          d.compareTo(endDateStr) <= 0 &&
+          !byDate.containsKey(d)) {
+        byDate[d] = DailySummary(date: d);
+      }
+    }
+    final list = byDate.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+    return list;
+  }
+
   Future<void> _loadRangeData(int days) async {
     setState(() => _isLoading = true);
     try {
       final summaries = await _repository.getRecentSummaries(days);
+      final fastingDates = _fastingDates();
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day - (days - 1));
       if (mounted) {
         setState(() {
-          _summaries = summaries.where((s) => s.hasAnyRecord).toList();
+          _summaries = _mergeWithFasting(
+            summaries,
+            fastingDates,
+            startDateStr: AppDateUtils.dateToString(start),
+            endDateStr: AppDateUtils.dateToString(now),
+          );
           _isLoading = false;
         });
       }
@@ -80,9 +121,15 @@ class _SharePageState extends ConsumerState<SharePage> {
     });
     try {
       final summaries = await _repository.getSummariesInRange(range.start, range.end);
+      final fastingDates = _fastingDates();
       if (mounted) {
         setState(() {
-          _summaries = summaries.where((s) => s.hasAnyRecord).toList();
+          _summaries = _mergeWithFasting(
+            summaries,
+            fastingDates,
+            startDateStr: AppDateUtils.dateToString(range.start),
+            endDateStr: AppDateUtils.dateToString(range.end),
+          );
           _isLoading = false;
         });
       }
@@ -99,28 +146,35 @@ class _SharePageState extends ConsumerState<SharePage> {
       );
       return;
     }
-    
+    if (_isSharing) return;
+
     setState(() => _isSharing = true);
 
     // 文案在 await 前取好：await 后 context 可能失效
+    final messenger = ScaffoldMessenger.of(context);
     final shareText = context.l10n.shareText;
     final failedText = context.l10n.shareFailed;
 
-    // 等待一帧确保渲染完成
-    await Future.delayed(const Duration(milliseconds: 100));
-
-    final success = await ShareImageService.instance.captureAndShare(
-      _cardKey,
-      text: shareText,
-    );
-    
-    if (!mounted) return;
-    setState(() => _isSharing = false);
-
-    if (!success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failedText)),
+    try {
+      // 等待下一帧渲染完成，确保隐私开关切换或布局完成后再截图
+      await WidgetsBinding.instance.endOfFrame;
+      final success = await ShareImageService.instance.captureAndShare(
+        _cardKey,
+        text: shareText,
       );
+      if (!success && mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(failedText)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(failedText)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSharing = false);
     }
   }
 
@@ -169,17 +223,6 @@ class _SharePageState extends ConsumerState<SharePage> {
         start: now.subtract(const Duration(days: 7)),
         end: now,
       ),
-      // 不指定 locale：跟随 MaterialApp 当前语言
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: const Color(0xFF6750A4),
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
     
     if (result == null) return false;
@@ -189,7 +232,10 @@ class _SharePageState extends ConsumerState<SharePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(habitTargetsProvider);
+    ref.watch(fastingNotifierProvider);
     final colorScheme = Theme.of(context).colorScheme;
+    final canShare = !_isLoading && _summaries.isNotEmpty;
     
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -197,20 +243,6 @@ class _SharePageState extends ConsumerState<SharePage> {
         automaticallyImplyLeading: false,
         title: Text(context.l10n.shareTitle),
         centerTitle: true,
-        actions: [
-          if (!_isLoading && _summaries.isNotEmpty)
-            IconButton(
-              onPressed: _isSharing ? null : _shareImage,
-              icon: _isSharing 
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.share),
-              tooltip: context.l10n.shareAction,
-            ),
-        ],
       ),
       // 返回移到拇指区（产品准则）
       // 返回与分享同一条底栏：两个操作都在拇指区，
@@ -221,13 +253,15 @@ class _SharePageState extends ConsumerState<SharePage> {
           label: _isSharing
               ? context.l10n.shareGenerating
               : context.l10n.shareAction,
-          onTap: _isSharing ? null : _shareImage,
+          enabled: canShare && !_isSharing,
+          onTap: canShare && !_isSharing ? _shareImage : null,
         ),
       ),
       body: Column(
         children: [
           // 日期范围选择器
           _buildDateSelector(colorScheme),
+          if (canShare) _buildPrivacyToggles(),
           // 卡片预览区域
           Expanded(
             child: _buildCardPreview(colorScheme),
@@ -236,6 +270,34 @@ class _SharePageState extends ConsumerState<SharePage> {
           // 这里不再重复一条按钮把预览区挤矮。
           const SizedBox.shrink(),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPrivacyToggles() {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _PrivacyChip(
+              icon: Icons.monitor_weight_outlined,
+              label: l10n.shareHideWeight,
+              selected: _hideWeight,
+              onTap: () => setState(() => _hideWeight = !_hideWeight),
+            ),
+            _PrivacyChip(
+              icon: Icons.notes_rounded,
+              label: l10n.shareHideNotes,
+              selected: _hideNotes,
+              onTap: () => setState(() => _hideNotes = !_hideNotes),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -260,7 +322,10 @@ class _SharePageState extends ConsumerState<SharePage> {
 
           // 自定义日期显示范围
           if (index == 3 && _selectedRange != null && _selectedPreset == 3) {
-            final format = DateFormat('MMMd', AppLocales.current.localeName);
+            final format = DateFormat(
+              'MMMd',
+              appLocaleToIntlLocale(AppLocales.current),
+            )..useNativeDigits = false;
             label = '${format.format(_selectedRange!.start)} - '
                 '${format.format(_selectedRange!.end)}';
           }
@@ -320,18 +385,125 @@ class _SharePageState extends ConsumerState<SharePage> {
                 fontSize: 16,
               ),
             ),
+            const SizedBox(height: 16),
+            // 空态给出口：没有记录时直接告诉用户下一步做什么，
+            // 而不是让分享页成为死胡同。
+            FilledButton.tonalIcon(
+              onPressed: () async {
+                await showGlowRecordSheet(
+                  context,
+                  initialType: GlowRecordType.meal,
+                );
+                if (!mounted) return;
+                // 记完后按当前预设刷新，空态立刻变成可分享的卡片
+                switch (_selectedPreset) {
+                  case 1:
+                    await _loadRangeData(7);
+                    break;
+                  case 2:
+                    await _loadRangeData(30);
+                    break;
+                  default:
+                    await _loadTodayData();
+                }
+              },
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(context.l10n.shareEmptyCta),
+            ),
           ],
         ),
       );
     }
     
+    final weightUnit = ref.watch(weightUnitProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
         child: RepaintBoundary(
           key: _cardKey,
-          child: ShareCard(summaries: _summaries),
+          child: ShareCard(
+            summaries: _summaries,
+            hideWeight: _hideWeight,
+            hideNotes: _hideNotes,
+            weightUnit: weightUnit,
+            range: switch (_selectedPreset) {
+              0 => ShareCardRange.today,
+              1 => ShareCardRange.last7Days,
+              2 => ShareCardRange.last30Days,
+              _ => ShareCardRange.custom,
+            },
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _PrivacyChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PrivacyChip({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.glowColors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GlowPressable(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? c.coralSoft : c.sunken,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? c.coralText.withValues(alpha: 0.45)
+                : c.hairline,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? c.coralText : c.inkSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: GlowFonts.body,
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? c.coralText : c.inkSecondary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            // 选中态除底色外再给一个对勾：色弱/低对比环境下也能分辨开关状态
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked,
+              size: 14,
+              color: selected ? c.coralText : c.inkTertiary,
+            ),
+          ],
+        ),
+      ),
       ),
     );
   }

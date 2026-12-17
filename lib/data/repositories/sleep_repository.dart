@@ -70,53 +70,47 @@ class SleepRepository {
     await _db.delete(_tableName, where: 'id = ?', whereArgs: [id]);
   }
 
-  /// 获取日期范围内的睡眠记录
+  /// 获取日期范围内的睡眠记录（使用 SQL 索引查询）
   Future<List<SleepRecord>> getRecordsInRange(
     DateTime startDate,
     DateTime endDate,
   ) async {
     final startStr = AppDateUtils.dateToString(startDate);
     final endStr = AppDateUtils.dateToString(endDate);
-    
-    final allRecords = await getAllRecords();
-    return allRecords
-        .where((r) => r.date.compareTo(startStr) >= 0 && r.date.compareTo(endStr) <= 0)
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+
+    final maps = await _db.query(
+      _tableName,
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [startStr, endStr],
+      orderBy: 'date ASC',
+    );
+    return maps.map((map) => SleepRecord.fromMap(map)).toList();
   }
 
-  /// 获取过去 N 天的达标率
+  /// 获取过去 N 天的达标率（按已记录天数作分母，避免新用户首日被分母 30 摊低）
   Future<double> getAchievementRate(int days) async {
-    final startDate = DateTime.now().subtract(Duration(days: days - 1));
-    final startStr = AppDateUtils.dateToString(startDate);
-    final todayStr = AppDateUtils.today;
-    
-    final allRecords = await getAllRecords();
-    final recentRecords = allRecords
-        .where((r) => r.date.compareTo(startStr) >= 0 && r.date.compareTo(todayStr) <= 0)
-        .toList();
-    
+    final now = DateTime.now();
+    final endDate = DateTime(now.year, now.month, now.day);
+    final startDate = DateTime(now.year, now.month, now.day - (days - 1));
+    final recentRecords = await getRecordsInRange(startDate, endDate);
+
     if (recentRecords.isEmpty) return 0.0;
-    
+
     final achieved = recentRecords.where((r) => r.isEarlySleep).length;
-    return achieved / days;
+    return achieved / recentRecords.length;
   }
 
   /// 获取过去 30 天的达标统计
   Future<Map<String, int>> getLast30DaysStats() async {
-    final startDate = DateTime.now().subtract(const Duration(days: 29));
-    final startStr = AppDateUtils.dateToString(startDate);
-    final todayStr = AppDateUtils.today;
-    
-    final allRecords = await getAllRecords();
-    final recentRecords = allRecords
-        .where((r) => r.date.compareTo(startStr) >= 0 && r.date.compareTo(todayStr) <= 0)
-        .toList();
-    
+    final now = DateTime.now();
+    final endDate = DateTime(now.year, now.month, now.day);
+    final startDate = DateTime(now.year, now.month, now.day - 29);
+    final recentRecords = await getRecordsInRange(startDate, endDate);
+
     final achieved = recentRecords.where((r) => r.isEarlySleep).length;
     final notAchieved = recentRecords.where((r) => !r.isEarlySleep).length;
-    final noRecord = 30 - achieved - notAchieved;
-    
+    final noRecord = (30 - achieved - notAchieved).clamp(0, 30);
+
     return {
       'achieved': achieved,
       'notAchieved': notAchieved,

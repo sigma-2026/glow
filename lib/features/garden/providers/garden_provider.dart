@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
+import 'package:glow_app/core/services/widget_bridge.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/data/models/daily_summary.dart';
 import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
@@ -13,52 +16,34 @@ class GardenNotifier extends StateNotifier<GardenState> {
     _load();
   }
 
-  /// 最近一次结算「刚刚长成」的物种，供 UI 播一次庆祝。
-  /// 不持久化：它只服务一次性的情绪反馈，重启后没必要再提。
-  ///
-  /// 注意与 `archiveMatured` 的区别：那个是手动收进册子，
-  /// 这个是系统在结算时自动长成的时刻，专门给首页一次视觉回报。
-  PlantSpecies? justMaturedSpecies;
+  bool _dirty = false;
 
-  /// UI 播完庆祝后调用，避免重建时重复播放
-  ///
-  /// 必须触发一次 state 变化：首页那一行在 build 里 `ref.read` 这个字段，
-  /// 只把字段置空不会重建，行会一直显示「刚长成」的那株，
-  /// 而花园其实已经归档、窗台空了 —— 直到下一次无关刷新才纠正。
+  /// 最近一次结算「刚刚长成」的物种（存在 [GardenState.justMaturedSpecies]），
+  /// 供 UI 播一次庆祝。
+  PlantSpecies? get justMaturedSpecies => state.justMaturedSpecies;
+
+  /// UI 播完庆祝后调用，避免重建时重复播放。
   void clearJustMatured() {
-    if (justMaturedSpecies == null) return;
-    justMaturedSpecies = null;
-    // 复制一份 state：值不变也能让监听者重建，
-    // 这是唯一的目的（不是真的改了数据）。
-    state = state.copyWith();
+    if (state.justMaturedSpecies == null) return;
+    state = state.copyWith(clearJustMatured: true);
   }
 
   void _load() {
     PreferencesService.instance.init().then((_) {
-      if (!mounted) return;
+      if (!mounted || _dirty) return;
       state = PreferencesService.instance.getGardenState();
     });
   }
 
   Future<void> _persist(GardenState next) async {
+    _dirty = true;
     state = next;
     await PreferencesService.instance.setGardenState(next);
+    unawaited(WidgetBridge.refresh());
   }
 
   /// 种下一株。已长成但没收的旧植株不会被悄悄丢掉（见 [archiveMatured]）。
   Future<void> plant(PlantSpecies species) async {
-    final today = AppDateUtils.today;
-    await _persist(
-      state.copyWith(
-        planted: PlantedPlant(species: species, roundStart: today),
-      ),
-    );
-  }
-
-  /// 换一株：进度归零，从今天重新开始种。
-  ///
-  /// 这是**破坏性**操作，调用方必须先让用户确认。
-  Future<void> replaceWith(PlantSpecies species) async {
     final today = AppDateUtils.today;
     await _persist(
       state.copyWith(
@@ -75,7 +60,7 @@ class GardenNotifier extends StateNotifier<GardenState> {
     final specimen = PlantSpecimen(
       species: plant.species,
       start: plant.roundStart,
-      end: AppDateUtils.today,
+      end: plant.maturedEndDate ?? AppDateUtils.today,
       days: plant.highWater,
     );
 
@@ -83,9 +68,9 @@ class GardenNotifier extends StateNotifier<GardenState> {
       GardenState(
         planted: null,
         specimens: [...state.specimens, specimen],
+        justMaturedSpecies: null,
       ),
     );
-    justMaturedSpecies = null;
   }
 
   /// 清空当前植株，回到选择态（用于「换一株」）。
@@ -110,39 +95,36 @@ class GardenNotifier extends StateNotifier<GardenState> {
       today: AppDateUtils.today,
     );
 
-    // 长成即归档：不要求用户点按钮。
-    //
-    // 这是「轻记录」的硬要求 —— 如果要靠一次点击才算收进册子，
-    // 那就多了一个必须记住的动作，植物反而变成了任务。
-    // 归档和清空窗台在同一次写入里完成，进程被杀也不会出现
-    // 「高水位 30 但标本没进册」的中间态。
-    // 长成判定的入口可能被多次触发（记录变化、导入刷新都会调 settle），
-    // 而「刚长成」的庆祝只应播一次：一旦已经归档，
-    // 不要用返回 null 的 justMaturedSpecies 盖掉它，UI 会闪一下。
-    if (result.justMatured &&
-        result.newSpecimen != null &&
-        justMaturedSpecies == null) {
-      state = GardenState(
-        planted: null,
-        specimens: [...state.specimens, result.newSpecimen!],
+    // 30 天长成后不再静默清空窗台：保留已长成的植株在窗台上等待用户
+    // 打开花园面板亲自见证并点击「收入标本册并种下一株」，
+    // 否则在二级页或相机完成第 30 天记录时用户回到首页只看到空花盆，
+    // 错过了整轮最核心的情感回报。
+    if (result.justMatured && state.justMaturedSpecies == null) {
+      _dirty = true;
+      state = state.copyWith(
+        planted: result.plant,
+        justMaturedSpecies: plant.species,
       );
-      justMaturedSpecies = plant.species;
       await PreferencesService.instance.setGardenState(state);
+      unawaited(WidgetBridge.refresh());
       return;
     }
 
-    // 高水位没变就不写库：避免每次进入首页都做一次无意义的磁盘写入
-    if (result.plant.highWater != plant.highWater) {
+    // 高水位或 maturedEndDate 没变就不写库：避免每次进入首页都做一次无意义的磁盘写入
+    if (result.plant != plant) {
+      _dirty = true;
       state = state.copyWith(planted: result.plant);
       await PreferencesService.instance.setGardenState(state);
+      unawaited(WidgetBridge.refresh());
     }
   }
 
   /// 清除所有数据时调用
   Future<void> clear() async {
+    _dirty = true;
     await PreferencesService.instance.resetGarden();
     state = GardenState.empty;
-    justMaturedSpecies = null;
+    unawaited(WidgetBridge.refresh());
   }
 }
 

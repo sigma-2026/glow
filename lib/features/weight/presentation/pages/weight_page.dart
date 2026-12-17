@@ -3,11 +3,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:glow_app/core/l10n/app_locales.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
+import 'package:glow_app/core/services/date_change_service.dart';
+import 'package:glow_app/core/services/preferences_service.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/utils/number_format.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
+import 'package:glow_app/core/utils/weight_unit.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
+import 'package:glow_app/core/widgets/glow_thumb_bar.dart';
 import 'package:glow_app/data/models/weight_record.dart';
 import 'package:glow_app/features/quick_record/presentation/glow_record_sheet.dart';
+import 'package:glow_app/features/quick_record/presentation/quick_capture_helper.dart';
 import 'package:glow_app/features/weight/providers/weight_provider.dart';
 
 /// 体重页
@@ -16,7 +23,9 @@ import 'package:glow_app/features/weight/providers/weight_provider.dart';
 /// 所以趋势图是主角，日历不该占掉上半屏 ——
 /// 上半屏恰恰是单手最难够到的地方。
 class WeightPage extends ConsumerStatefulWidget {
-  const WeightPage({super.key});
+  final DateTime? initialDate;
+
+  const WeightPage({super.key, this.initialDate});
 
   @override
   ConsumerState<WeightPage> createState() => _WeightPageState();
@@ -25,6 +34,7 @@ class WeightPage extends ConsumerStatefulWidget {
 enum _Range {
   week(7),
   month(30),
+  quarter(90),
   all(0);
 
   final int days;
@@ -36,6 +46,8 @@ enum _Range {
         return AppLocales.current.weightRange7;
       case _Range.month:
         return AppLocales.current.weightRange30;
+      case _Range.quarter:
+        return AppLocales.current.weightRange90;
       case _Range.all:
         return AppLocales.current.weightRangeAll;
     }
@@ -44,11 +56,12 @@ enum _Range {
 
 class _WeightPageState extends ConsumerState<WeightPage> {
   _Range _range = _Range.month;
+  bool _showAllHistory = false;
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(dateChangeEventProvider);
     final gc = context.glowColors;
-    final gt = context.glowText;
     final async = ref.watch(weightNotifierProvider);
 
     return Scaffold(
@@ -67,7 +80,16 @@ class _WeightPageState extends ConsumerState<WeightPage> {
           data: (records) => _buildBody(records),
         ),
       ),
-      bottomNavigationBar: _buildBottomBar(),
+      bottomNavigationBar: GlowThumbBar(
+        primaryAction: GlowPrimaryAction(
+          icon: Icons.add_rounded,
+          label: context.l10n.weightRecordButton,
+          onTap: () => showGlowRecordSheet(
+            context,
+            initialType: GlowRecordType.weight,
+          ),
+        ),
+      ),
     );
   }
 
@@ -86,6 +108,8 @@ class _WeightPageState extends ConsumerState<WeightPage> {
   Widget _buildBody(List<WeightRecord> all) {
     final list = _filtered(all);
     final latest = all.isNotEmpty ? all.first : null;
+    final unit = ref.watch(weightUnitProvider);
+    final goal = ref.watch(weightGoalProvider).valueOrNull;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -93,25 +117,24 @@ class _WeightPageState extends ConsumerState<WeightPage> {
       children: [
         _buildNav(),
         const SizedBox(height: 16),
-        _buildHero(latest, list),
+        _buildHero(latest, list, unit, goal),
         const SizedBox(height: 12),
-        _buildChartCard(list),
+        _buildChartCard(list, unit, goal),
         const SizedBox(height: 12),
         // 少于 3 条时平均/最高/最低基本是同一个数，纯属凑数
-        if (list.length >= 3) _buildStats(list),
+        if (list.length >= 3) _buildStats(list, unit),
         const SizedBox(height: 20),
-        _buildHistory(all),
+        _buildHistory(all, unit),
       ],
     );
   }
 
   Widget _buildNav() {
     final gc = context.glowColors;
-    final gt = context.glowText;
     // 只放标题。返回按钮移到底部操作条 ——
     // 左上角单手够不到，和「操作都在拇指区」的原则冲突。
     return Padding(
-      padding: EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Text(
         context.l10n.weightTitle,
         style: TextStyle(
@@ -124,12 +147,26 @@ class _WeightPageState extends ConsumerState<WeightPage> {
     );
   }
 
-  Widget _buildHero(WeightRecord? latest, List<WeightRecord> list) {
+  Widget _buildHero(
+    WeightRecord? latest,
+    List<WeightRecord> list,
+    WeightUnit unit,
+    WeightGoal? goal,
+  ) {
     final gc = context.glowColors;
     final gt = context.glowText;
-    final change = list.length >= 2
-        ? list.last.weight - list.first.weight
-        : null;
+    double? displayDelta;
+    if (list.length >= 2) {
+      final firstRounded = (unit.fromKg(list.first.weight) * 10).round();
+      final lastRounded = (unit.fromKg(list.last.weight) * 10).round();
+      displayDelta = (lastRounded - firstRounded) / 10.0;
+    }
+    final isGainGoal = goal != null &&
+        list.isNotEmpty &&
+        goal.target > list.first.weight + 0.05;
+    final isPositiveTrend = displayDelta == null
+        ? true
+        : (isGainGoal ? displayDelta >= 0 : displayDelta <= 0);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
@@ -142,57 +179,58 @@ class _WeightPageState extends ConsumerState<WeightPage> {
         children: [
           Text(context.l10n.weightCurrent, style: gt.label),
           const SizedBox(height: 4),
-          // 数值 + kg 整体 LTR：阿语下 bidi 会把「60.1 kg」重排成
+          // 数值 + 单位整体 LTR：阿语下 bidi 会把「60.1 kg」重排成
           // 「kg 60.1」，读数顺序与 LTR 用户不一致。
           Directionality(
             textDirection: TextDirection.ltr,
             child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                latest == null
-                    ? '--'
-                    : AppNumberFormat.decimal1(latest.weight),
-                style: TextStyle(
-                  fontFamily: GlowFonts.display,
-                  fontSize: 46,
-                  fontWeight: FontWeight.w600,
-                  color: gc.ink,
-                  height: 1.02,
-                  letterSpacing: -1.2,
-                  fontFeatures: [FontFeature.tabularFigures()],
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      latest == null ? '--' : unit.formatValue(latest.weight),
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: GlowFonts.display,
+                        fontSize: 46,
+                        fontWeight: FontWeight.w600,
+                        color: gc.ink,
+                        height: 1.02,
+                        letterSpacing: -1.2,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 6, bottom: 7),
-                child: Text('kg', style: gt.secondary),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 6, bottom: 7),
+                  child: Text(unit.localizedSymbol, style: gt.secondary),
+                ),
+              ],
             ),
           ),
-          if (change != null) ...[
+          if (displayDelta != null) ...[
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               decoration: BoxDecoration(
-                color: change <= 0
-                    ? gc.successSoft
-                    : gc.mealSoft,
+                color: isPositiveTrend ? gc.successSoft : gc.mealSoft,
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
-                // 「30天 -0.7 kg」容易被读成「30 天里一共掉了 0.7」，
-                // 实际是「本区间首末两条之差」。写清楚比较对象：
-                // 括号里点明是「较区间首条」。
-                context.l10n.weightCompareHint(_range.label,
-                    '${change <= 0 ? '' : '+'}${AppNumberFormat.decimal1(change)}'),
+                context.l10n.weightCompareHintUnit(
+                  _range.label,
+                  AppNumberFormat.signed1(displayDelta),
+                  unit.localizedSymbol,
+                ),
                 style: TextStyle(
                   fontFamily: GlowFonts.body,
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
-                  color: change <= 0
-                      ? GlowColors.successDeep
-                      : GlowColors.coralDeep,
+                  color: isPositiveTrend ? gc.successText : gc.coralText,
                 ),
               ),
             ),
@@ -202,9 +240,53 @@ class _WeightPageState extends ConsumerState<WeightPage> {
     );
   }
 
-  Widget _buildChartCard(List<WeightRecord> list) {
+  Widget _buildChartCard(
+    List<WeightRecord> list,
+    WeightUnit unit,
+    WeightGoal? goal,
+  ) {
     final gc = context.glowColors;
     final gt = context.glowText;
+    final targetDisplay = goal != null ? unit.fromKg(goal.target) : null;
+    final displayWeights = [
+      for (final r in list) unit.fromKg(r.weight),
+    ];
+    final minSpan = unit == WeightUnit.lb ? 1.8 : 0.8;
+    final dataMin = displayWeights.isEmpty
+        ? 0.0
+        : displayWeights.reduce((a, b) => a < b ? a : b);
+    final dataMax = displayWeights.isEmpty
+        ? 0.0
+        : displayWeights.reduce((a, b) => a > b ? a : b);
+    final dataSpan = (dataMax - dataMin).abs() < minSpan
+        ? minSpan
+        : (dataMax - dataMin);
+    final includeGoalInScale = targetDisplay != null &&
+        (targetDisplay - dataMax) <= dataSpan * 3 &&
+        (dataMin - targetDisplay) <= dataSpan * 3;
+    final rawValues = [
+      ...displayWeights,
+      if (includeGoalInScale) targetDisplay,
+    ];
+    final rawMin =
+        rawValues.isEmpty ? 0.0 : rawValues.reduce((a, b) => a < b ? a : b);
+    final rawMax =
+        rawValues.isEmpty ? 0.0 : rawValues.reduce((a, b) => a > b ? a : b);
+    final double axisMin;
+    final double axisMax;
+    if ((rawMax - rawMin).abs() < minSpan) {
+      final mid = (rawMin + rawMax) / 2;
+      axisMin = mid - minSpan / 2;
+      axisMax = mid + minSpan / 2;
+    } else {
+      axisMin = rawMin;
+      axisMax = rawMax;
+    }
+    final yAxisWidth = unit == WeightUnit.lb ? 54.0 : 44.0;
+    final goalBadgeText = targetDisplay != null
+        ? '${context.l10n.weightGoalTargetLabel} ${unit.format(goal!.target)}'
+        : null;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       decoration: BoxDecoration(
@@ -214,14 +296,45 @@ class _WeightPageState extends ConsumerState<WeightPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Text(
-                  _range.days == 0
-                      ? context.l10n.weightChartAll
-                      : context.l10n.weightChartRecent(_range.days),
-                  style: gt.sectionTitle),
-              const Spacer(),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _range.days == 0
+                        ? context.l10n.weightChartAll
+                        : context.l10n.weightChartRecent(_range.days),
+                    style: gt.sectionTitle,
+                  ),
+                  if (goalBadgeText != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: gc.successSoft,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        goalBadgeText,
+                        style: TextStyle(
+                          fontFamily: GlowFonts.body,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: gc.successText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               _buildRangeChips(),
             ],
           ),
@@ -236,24 +349,27 @@ class _WeightPageState extends ConsumerState<WeightPage> {
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // 纵轴刻度：只有线没有刻度，用户读不出具体数值。
                       SizedBox(
-                        width: 32,
+                        width: yAxisWidth,
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(
-                              AppNumberFormat.decimal1(list
-                                  .map((r) => r.weight)
-                                  .reduce((a, b) => a > b ? a : b)),
-                              style: gt.label,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                ltrNumber(AppNumberFormat.decimal1(axisMax)),
+                                maxLines: 1,
+                                style: gt.label,
+                              ),
                             ),
-                            Text(
-                              AppNumberFormat.decimal1(list
-                                  .map((r) => r.weight)
-                                  .reduce((a, b) => a < b ? a : b)),
-                              style: gt.label,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                ltrNumber(AppNumberFormat.decimal1(axisMin)),
+                                maxLines: 1,
+                                style: gt.label,
+                              ),
                             ),
                           ],
                         ),
@@ -263,7 +379,15 @@ class _WeightPageState extends ConsumerState<WeightPage> {
                         child: CustomPaint(
                           size: Size.infinite,
                           painter: _WeightChartPainter(
-                            weights: list.map((r) => r.weight).toList(),
+                            weights: displayWeights,
+                            axisMin: axisMin,
+                            axisMax: axisMax,
+                            targetValue:
+                                includeGoalInScale ? targetDisplay : null,
+                            goalLabel: includeGoalInScale
+                                ? AppNumberFormat.decimal1(targetDisplay)
+                                : null,
+                            achievedColor: gc.chartAchieved,
                             gridColor: gc.sunken,
                             dotFill: gc.surface,
                           ),
@@ -272,35 +396,60 @@ class _WeightPageState extends ConsumerState<WeightPage> {
                     ],
                   ),
           ),
+          if (list.length >= 2 && !includeGoalInScale && targetDisplay != null && goal != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.weightGoalToGo(
+                unit.format(goal.target),
+                unit.format((goal.target - list.last.weight).abs()),
+              ),
+              style: gt.caption,
+            ),
+          ],
           if (list.length >= 2) ...[
             const SizedBox(height: 8),
-            // 左右留出与折线绘图区相同的边距：
-            // 折线的首末点内缩了 6px，而标签用 spaceBetween 贴到卡片边缘，
-            // 右端的「Nov 23」会被卡片裁成「Nov 2」。这里统一内缩 6px，
-            // 让首末标签的视觉中心落在端点上，也保证不被裁切。
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(_shortDate(list.first.date), style: gt.label),
-                Text(_shortDate(list[list.length ~/ 2].date),
-                    style: gt.label),
-                // 右端必须写**真实日期**：折线的终点是最新一条记录，
-                // 不一定是今天。会员上一次称重是 4 天前时，
-                // 标「Today」会让人以为今天有一条读数。
-                // 只有确实是最新日期才用「今天」这个更亲切的词。
-                Text(
-                    list.last.date == AppDateUtils.today
-                        ? context.l10n.commonToday
-                        : _shortDate(list.last.date),
-                    style: const TextStyle(
-                      fontFamily: GlowFonts.body,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: GlowColors.coral,
-                    )),
-              ],
+            // X 轴时间从左到右对应图表坐标，与纵轴对齐（左侧留出纵轴+间距+6px内边距）
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: EdgeInsets.only(left: yAxisWidth + 12, right: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _shortDate(list.first.date),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: gt.label,
+                      ),
+                    ),
+                    if (list.length > 2)
+                      Flexible(
+                        child: Text(
+                          _shortDate(list[list.length ~/ 2].date),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: gt.label,
+                        ),
+                      ),
+                    Flexible(
+                      child: Text(
+                        list.last.date == AppDateUtils.today
+                            ? context.l10n.commonToday
+                            : _shortDate(list.last.date),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: GlowFonts.body,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: gc.coralText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -311,8 +460,10 @@ class _WeightPageState extends ConsumerState<WeightPage> {
 
   Widget _buildRangeChips() {
     final gc = context.glowColors;
-    final gt = context.glowText;
-    return Container(
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerEnd,
+      child: Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: gc.sunken,
@@ -322,11 +473,8 @@ class _WeightPageState extends ConsumerState<WeightPage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final r in _Range.values)
-            GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _range = r);
-              },
+            GlowPressable(
+              onTap: () => setState(() => _range = r),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
                 padding:
@@ -351,10 +499,11 @@ class _WeightPageState extends ConsumerState<WeightPage> {
             ),
         ],
       ),
+    ),
     );
   }
 
-  Widget _buildStats(List<WeightRecord> list) {
+  Widget _buildStats(List<WeightRecord> list, WeightUnit unit) {
     final gc = context.glowColors;
     final gt = context.glowText;
     final weights = list.map((r) => r.weight).toList();
@@ -372,18 +521,28 @@ class _WeightPageState extends ConsumerState<WeightPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontFamily: GlowFonts.display,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: gc.ink,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: GlowFonts.display,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: gc.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(label, style: gt.label),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: gt.label,
+                ),
               ],
             ),
           ),
@@ -391,16 +550,16 @@ class _WeightPageState extends ConsumerState<WeightPage> {
 
     return Row(
       children: [
-        tile(AppNumberFormat.decimal1(avg), context.l10n.weightAvgKg),
+        tile(unit.formatValue(avg), context.l10n.weightAvgUnit(unit.localizedSymbol)),
         const SizedBox(width: 8),
-        tile(AppNumberFormat.decimal1(maxW), context.l10n.weightMaxKg),
+        tile(unit.formatValue(maxW), context.l10n.weightMaxUnit(unit.localizedSymbol)),
         const SizedBox(width: 8),
-        tile(AppNumberFormat.decimal1(minW), context.l10n.weightMinKg),
+        tile(unit.formatValue(minW), context.l10n.weightMinUnit(unit.localizedSymbol)),
       ],
     );
   }
 
-  Widget _buildHistory(List<WeightRecord> all) {
+  Widget _buildHistory(List<WeightRecord> all, WeightUnit unit) {
     final gc = context.glowColors;
     final gt = context.glowText;
     if (all.isEmpty) {
@@ -412,6 +571,9 @@ class _WeightPageState extends ConsumerState<WeightPage> {
       );
     }
 
+    final visibleCount =
+        _showAllHistory ? all.length : (all.length < 8 ? all.length : 8);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -420,27 +582,72 @@ class _WeightPageState extends ConsumerState<WeightPage> {
             Text(context.l10n.weightRecentRecords, style: gt.sectionTitle),
             const Spacer(),
             Text(
-                context.l10n
-                    .weightRecentCount(all.length < 8 ? all.length : 8),
-                style: gt.label),
+              context.l10n.weightRecentCount(visibleCount),
+              style: gt.label,
+            ),
           ],
         ),
         const SizedBox(height: 10),
-        for (var i = 0; i < all.length && i < 8; i++) ...[
-          _buildRow(all[i], isLatest: i == 0),
-          if (i < all.length - 1 && i < 7) const SizedBox(height: 8),
+        for (var i = 0; i < visibleCount; i++) ...[
+          _buildRow(all[i], unit, isLatest: i == 0),
+          if (i < visibleCount - 1) const SizedBox(height: 8),
+        ],
+        if (all.length > 8) ...[
+          const SizedBox(height: 12),
+          Center(
+            child: GlowPressable(
+              onTap: () => setState(() => _showAllHistory = !_showAllHistory),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: gc.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: gc.hairline),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _showAllHistory
+                          ? context.l10n.weightShowLess
+                          : context.l10n.weightShowAll(all.length),
+                      style: gt.label.copyWith(
+                        color: gc.inkSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      _showAllHistory
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: gc.inkSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ],
     );
   }
 
-  Widget _buildRow(WeightRecord r, {required bool isLatest}) {
+  Widget _buildRow(
+    WeightRecord r,
+    WeightUnit unit, {
+    required bool isLatest,
+  }) {
     final gc = context.glowColors;
     final gt = context.glowText;
     final dt = AppDateUtils.stringToDate(r.date);
     final isToday = r.date == AppDateUtils.today;
 
-    return GestureDetector(
+    return GlowPressable(
       onTap: () => showGlowRecordSheet(
         context,
         initialType: GlowRecordType.weight,
@@ -449,7 +656,7 @@ class _WeightPageState extends ConsumerState<WeightPage> {
       // 长按删除：饮食、运动页都有这个入口，体重是唯一「一天一条」
       // 且参与趋势和减重目标计算的数据，录错一条却只能改成别的数字、
       // 没法移除，会长期污染曲线和「还需减」。这里补齐一致的删除能力。
-      onLongPress: () => _confirmDelete(r),
+      onLongPress: () => _confirmDelete(r, unit),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
@@ -464,10 +671,13 @@ class _WeightPageState extends ConsumerState<WeightPage> {
                 children: [
                   Text(
                     isToday
-                        ? context.l10n.weightTodayAt(_hhmm(r.createdAt))
+                        ? context.l10n.weightTodayAt(
+                            AppDateUtils.formatClock(context, r.createdAt),
+                          )
                         : context.l10n.weightDateAt(
                             AppDateUtils.formatMonthDay(dt),
-                            _hhmm(r.createdAt)),
+                            AppDateUtils.formatClock(context, r.createdAt),
+                          ),
                     style: TextStyle(
                       fontFamily: GlowFonts.body,
                       fontSize: 13,
@@ -478,16 +688,12 @@ class _WeightPageState extends ConsumerState<WeightPage> {
                   if (isLatest) ...[
                     const SizedBox(height: 2),
                     Text(
-                      // 最新一条也要标来源：否则刚同步进来的那天
-                      // 看起来和手记的一模一样，用户会以为是自己记的。
                       r.isSynced
                           ? context.l10n.weightFromHealthConnect
                           : context.l10n.weightLatest,
                       style: gt.label,
                     ),
                   ] else if (r.isSynced) ...[
-                    // 同步进来的记录必须标来源，否则用户会困惑
-                    // 「这条不是我记的，哪来的？」
                     const SizedBox(height: 2),
                     Text(
                       context.l10n.weightFromHealthConnect,
@@ -498,14 +704,32 @@ class _WeightPageState extends ConsumerState<WeightPage> {
               ),
             ),
             Text(
-              AppNumberFormat.decimal1(r.weight),
+              unit.format(r.weight),
               style: TextStyle(
                 fontFamily: GlowFonts.display,
                 fontSize: 17,
-                fontWeight:
-                    isLatest ? FontWeight.w600 : FontWeight.w500,
+                fontWeight: isLatest ? FontWeight.w600 : FontWeight.w500,
                 color: isLatest ? gc.ink : gc.inkOnWarm,
                 fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 2),
+            Semantics(
+              button: true,
+              label: context.l10n.mealMenuMore,
+              child: GlowPressable(
+                onTap: () => _showRowMenu(r, unit),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 20,
+                      color: gc.inkTertiary,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -514,87 +738,60 @@ class _WeightPageState extends ConsumerState<WeightPage> {
     );
   }
 
-  Widget _buildBottomBar() {
-    final gc = context.glowColors;
-    final gt = context.glowText;
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        10,
-        20,
-        12 + MediaQuery.paddingOf(context).bottom,
+  void _showRowMenu(WeightRecord r, WeightUnit unit) {
+    final dt = AppDateUtils.stringToDate(r.date);
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet<void>(
+      context: context,
+      barrierLabel: context.l10n.sheetDismissLabel,
+      backgroundColor: context.glowColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      color: gc.canvas,
-      child: Row(
-        children: [
-          // 返回：拇指区
-          GestureDetector(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: gc.surface,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(Icons.arrow_back_rounded,
-                  size: 22,
-                  color: gc.inkOnWarm,
-                  textDirection: Directionality.of(context)),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(sheetContext.l10n.weightRecordButton),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showGlowRecordSheet(
+                  context,
+                  initialType: GlowRecordType.weight,
+                  initialDate: dt,
+                );
+              },
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => showGlowRecordSheet(
-                context,
-                initialType: GlowRecordType.weight,
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: GlowColors.danger),
+              title: Text(
+                sheetContext.l10n.commonDelete,
+                style: const TextStyle(color: GlowColors.danger),
               ),
-              child: Container(
-                height: 56,
-                decoration: BoxDecoration(
-                  color: GlowColors.coral,
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: GlowDecorations.coralGlow(),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.add_rounded,
-                        size: 20, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.l10n.weightRecordButton,
-                      style: const TextStyle(
-                        fontFamily: GlowFonts.display,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _confirmDelete(r, unit);
+              },
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }
 
-  /// 删除单条体重记录（长按触发，二次确认）
-  Future<void> _confirmDelete(WeightRecord r) async {
-    final dt = AppDateUtils.stringToDate(r.date);
+  /// 删除单条体重记录（长按 / 菜单触发，二次确认，支持撤销）
+  Future<void> _confirmDelete(WeightRecord r, WeightUnit unit) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(context.l10n.weightDeleteTitle),
-        content: Text(
-          context.l10n.weightDeleteBody(
-            AppDateUtils.formatMonthDay(dt),
-            AppNumberFormat.decimal1(r.weight),
-          ),
-        ),
+        // 删除后立刻可以撤销（底部提示条里有「撤销」），
+        // 文案要和实际行为一致，不再写「无法恢复」。
+        content: Text(context.l10n.weightDeleteConfirmUndo),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -614,13 +811,13 @@ class _WeightPageState extends ConsumerState<WeightPage> {
     if (confirmed != true || !mounted) return;
 
     try {
-      await ref.read(weightNotifierProvider.notifier).deleteWeight(r.id);
+      final notifier = ref.read(weightNotifierProvider.notifier);
+      await notifier.deleteWeight(r.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.commonDeleted),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showUndoSnackBar(
+        context,
+        message: context.l10n.commonDeleted,
+        onUndo: () => notifier.restoreRecord(r),
       );
     } catch (e) {
       if (!mounted) return;
@@ -636,9 +833,6 @@ class _WeightPageState extends ConsumerState<WeightPage> {
   String _shortDate(String date) {
     return AppDateUtils.formatMonthDay(AppDateUtils.stringToDate(date));
   }
-
-  String _hhmm(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 }
 
 /// 体重折线：只画线、渐变和最后一个点。
@@ -647,6 +841,12 @@ class _WeightPageState extends ConsumerState<WeightPage> {
 /// 自绘比引入依赖更轻，也更好控制它和暖色设计语言的一致。
 class _WeightChartPainter extends CustomPainter {
   final List<double> weights;
+  final double axisMin;
+  final double axisMax;
+  final double? targetValue;
+  final String? goalLabel;
+  final Color achievedColor;
+
   /// 网格与末点底色随主题变化，Painter 拿不到 context，
   /// 由调用方传进来。
   final Color gridColor;
@@ -654,6 +854,11 @@ class _WeightChartPainter extends CustomPainter {
 
   _WeightChartPainter({
     required this.weights,
+    required this.axisMin,
+    required this.axisMax,
+    this.targetValue,
+    this.goalLabel,
+    required this.achievedColor,
     required this.gridColor,
     required this.dotFill,
   });
@@ -663,18 +868,15 @@ class _WeightChartPainter extends CustomPainter {
     if (weights.length < 2) return;
 
     const pad = 6.0;
-    final minW = weights.reduce((a, b) => a < b ? a : b);
-    final maxW = weights.reduce((a, b) => a > b ? a : b);
-    // 上下留一点余量，避免线贴边
-    final span = (maxW - minW).abs() < 0.8 ? 0.8 : (maxW - minW);
+    final span = (axisMax - axisMin).abs() < 0.001 ? 1.0 : (axisMax - axisMin);
     final stepX = (size.width - pad * 2) / (weights.length - 1);
 
-    Offset pointAt(int i) {
-      final x = pad + stepX * i;
-      final ratio = (weights[i] - minW) / span;
-      final y = size.height - pad - ratio * (size.height - pad * 2);
-      return Offset(x, y);
+    double yForValue(double v) {
+      final ratio = ((v - axisMin) / span).clamp(0.0, 1.0);
+      return size.height - pad - ratio * (size.height - pad * 2);
     }
+
+    Offset pointAt(int i) => Offset(pad + stepX * i, yForValue(weights[i]));
 
     // 网格
     final grid = Paint()
@@ -683,6 +885,41 @@ class _WeightChartPainter extends CustomPainter {
     for (var i = 1; i <= 3; i++) {
       final y = size.height * i / 4;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+
+    // 目标虚线 + 数值标签
+    if (targetValue != null) {
+      final goalY = yForValue(targetValue!);
+      final goalPaint = Paint()
+        ..color = achievedColor.withValues(alpha: 0.85)
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round;
+      const dashWidth = 5.0;
+      const dashGap = 4.0;
+      double x = 0;
+      while (x < size.width) {
+        final endX = (x + dashWidth) < size.width ? (x + dashWidth) : size.width;
+        canvas.drawLine(Offset(x, goalY), Offset(endX, goalY), goalPaint);
+        x += dashWidth + dashGap;
+      }
+      if (goalLabel != null) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: goalLabel,
+            style: TextStyle(
+              fontFamily: GlowFonts.body,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: achievedColor,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final labelY = (goalY - tp.height - 2) >= 2
+            ? goalY - tp.height - 2
+            : (goalY + 2).clamp(2.0, size.height - tp.height - 2);
+        tp.paint(canvas, Offset(size.width - tp.width - 2, labelY));
+      }
     }
 
     // 折线
@@ -731,6 +968,11 @@ class _WeightChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WeightChartPainter old) =>
       old.weights != weights ||
+      old.axisMin != axisMin ||
+      old.axisMax != axisMax ||
+      old.targetValue != targetValue ||
+      old.goalLabel != goalLabel ||
+      old.achievedColor != achievedColor ||
       old.gridColor != gridColor ||
       old.dotFill != dotFill;
 }

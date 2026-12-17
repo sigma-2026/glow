@@ -49,21 +49,10 @@ class _ChartsPageState extends ConsumerState<ChartsPage>
     );
 
     _entranceController.forward();
-    
-    // Tab 切换动画增强
-    _tabController.addListener(_onTabChanged);
-  }
-
-  void _onTabChanged() {
-    if (_tabController.indexIsChanging) {
-      _entranceController.reset();
-      _entranceController.forward();
-    }
   }
 
   @override
   void dispose() {
-    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _entranceController.dispose();
     super.dispose();
@@ -109,8 +98,14 @@ class _ChartsPageState extends ConsumerState<ChartsPage>
             child: TabBar(
               controller: _tabController,
               tabs: [
-                Tab(text: context.l10n.chartsTabWeight),
-                Tab(text: context.l10n.chartsTabGoals),
+                Semantics(
+                  label: context.l10n.chartsTabWeight,
+                  child: Tab(text: context.l10n.chartsTabWeight),
+                ),
+                Semantics(
+                  label: context.l10n.chartsTabGoals,
+                  child: Tab(text: context.l10n.chartsTabGoals),
+                ),
               ],
               indicatorColor: colorScheme.primary,
               labelColor: colorScheme.primary,
@@ -139,7 +134,7 @@ class _ChartsPageState extends ConsumerState<ChartsPage>
                 ),
               );
             },
-            child: const WeightTrendChart(),
+            child: const _KeepAliveTab(child: WeightTrendChart()),
           ),
           // 目标达成率图
           AnimatedBuilder(
@@ -153,10 +148,30 @@ class _ChartsPageState extends ConsumerState<ChartsPage>
                 ),
               );
             },
-            child: const AchievementRateChart(),
+            child: const _KeepAliveTab(child: AchievementRateChart()),
           ),
         ],
       ),
     );
+  }
+}
+
+class _KeepAliveTab extends StatefulWidget {
+  final Widget child;
+  const _KeepAliveTab({required this.child});
+
+  @override
+  State<_KeepAliveTab> createState() => _KeepAliveTabState();
+}
+
+class _KeepAliveTabState extends State<_KeepAliveTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

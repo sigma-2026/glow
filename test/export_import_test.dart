@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
+import 'package:glow_app/core/services/share_image_service.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/core/utils/number_format.dart';
 import 'package:glow_app/core/services/export_service.dart';
@@ -843,9 +844,9 @@ void main() {
     test('系统语言解析：地区变体与繁中', () {
       // 繁中设备上报地区而不是脚本
       expect(resolveAppLocale(const Locale('zh', 'TW')),
-          equals(const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')));
+          equals(zhHantLocale));
       expect(resolveAppLocale(const Locale('zh', 'HK')),
-          equals(const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')));
+          equals(zhHantLocale));
       expect(resolveAppLocale(const Locale('zh', 'CN')),
           equals(const Locale('zh')));
       // 地区变体落到同一语言
@@ -923,21 +924,21 @@ void main() {
       expect(AppNumberFormat.decimal1(60.5), equals('60,5'));
     });
 
-    test('睡眠目标在 00:xx 时点明「次日凌晨」', () {
-      // 00:30 的目标如果只写「0:30 前睡觉」，会被读成当晚 0 点前。
+    test('睡眠目标 00:00 写成「午夜前入睡」，不再拼接「次日凌晨」', () {
       AppLocales.bind(lookupAppLocalizations(const Locale('en')));
-      final habit = HabitSettings(
-        sleepTargetHour: 0.5,
+      final midnight = HabitSettings(
+        sleepTargetHour: 0.0,
         waterTargetLiters: 1,
       );
-      expect(habit.sleepTargetDisplay.toLowerCase(), contains('midnight'));
+      expect(midnight.sleepTargetDisplay.toLowerCase(), contains('midnight'));
 
       AppLocales.bind(lookupAppLocalizations(const Locale('zh')));
-      expect(habit.sleepTargetDisplay, contains('次日凌晨'));
+      expect(midnight.sleepTargetDisplay, '午夜前入睡');
 
-      // 正常时段不应该出现这句说明
+      // 正常时段保持「x 前睡觉」，不带括号说明
       final normal = HabitSettings(sleepTargetHour: 22.5, waterTargetLiters: 1);
-      expect(normal.sleepTargetDisplay, isNot(contains('次日凌晨')));
+      expect(normal.sleepTargetDisplay, isNot(contains('午夜')));
+      expect(normal.sleepTargetDisplay, isNot(contains('凌晨')));
     });
 
     test('带单位的数值文案用占位符，不拼接写死的点号小数', () {
@@ -947,6 +948,12 @@ void main() {
       AppLocales.bind(de);
       expect(de.weightCompareHint('7 T', AppNumberFormat.decimal1(0.5)),
           contains('0,5'));
+    });
+
+    test('ShareImageService.sanitizeFilenamePart 清理危险字符并提供默认回退', () {
+      expect(ShareImageService.sanitizeFilenamePart('../Alice/Bob:1?'), 'Alice_Bob_1');
+      expect(ShareImageService.sanitizeFilenamePart('   /\\:* '), 'glow');
+      expect(ShareImageService.sanitizeFilenamePart('Mina'), 'Mina');
     });
   });
 

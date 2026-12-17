@@ -1,3 +1,4 @@
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import 'package:uuid/uuid.dart';
 import 'package:glow_app/core/services/database_service.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
@@ -72,6 +73,23 @@ class WeightRepository {
     }
   }
 
+  /// 按 id 获取单条体重记录
+  Future<WeightRecord?> getRecordById(String id) async {
+    final maps = await _db.query(
+      _tableName,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (maps.isEmpty) return null;
+    return WeightRecord.fromMap(maps.first);
+  }
+
+  /// 恢复体重记录（原样写回 source 与时间戳，用于删除撤销）
+  Future<void> restoreRecord(WeightRecord record) async {
+    await _db.insert(_tableName, record.toMap());
+  }
+
   /// 删除体重记录
   Future<void> deleteRecord(String id) async {
     await _db.delete(_tableName, where: 'id = ?', whereArgs: [id]);
@@ -90,9 +108,12 @@ class WeightRepository {
     required double weight,
     required WeightSource source,
     required DateTime measuredAt,
+    bool skipExistingCheck = false,
   }) async {
-    final existing = await getRecordByDate(date);
-    if (existing != null) return null; // 已有记录（手动或先前的同步）→ 不动
+    if (!skipExistingCheck) {
+      final existing = await getRecordByDate(date);
+      if (existing != null) return null; // 已有记录（手动或先前的同步）→ 不动
+    }
 
     final record = WeightRecord(
       id: _uuid.v4(),
@@ -105,7 +126,11 @@ class WeightRepository {
       source: source,
     );
     try {
-      await _db.insert(_tableName, record.toMap());
+      await _db.insert(
+        _tableName,
+        record.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
       return record;
     } catch (_) {
       // UNIQUE 冲突：查询与插入之间用户手动记了这一天。
@@ -128,19 +153,21 @@ class WeightRepository {
     return rows.map((r) => r['date'] as String).toSet();
   }
 
-  /// 获取日期范围内的体重记录
+  /// 获取日期范围内的体重记录（使用 SQL 索引查询）
   Future<List<WeightRecord>> getRecordsInRange(
     DateTime startDate,
     DateTime endDate,
   ) async {
     final startStr = AppDateUtils.dateToString(startDate);
     final endStr = AppDateUtils.dateToString(endDate);
-    
-    final allRecords = await getAllRecords();
-    return allRecords
-        .where((r) => r.date.compareTo(startStr) >= 0 && r.date.compareTo(endStr) <= 0)
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+
+    final maps = await _db.query(
+      _tableName,
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [startStr, endStr],
+      orderBy: 'date ASC',
+    );
+    return maps.map((map) => WeightRecord.fromMap(map)).toList();
   }
 
   /// 获取最近 N 条体重记录

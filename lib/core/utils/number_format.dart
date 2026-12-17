@@ -17,10 +17,13 @@ import 'package:glow_app/core/l10n/app_locales.dart';
 class AppNumberFormat {
   AppNumberFormat._();
 
-  /// 固定 1 位小数，跟随当前语言（60.5 / 60,5 / ٦٠٫٥）
+  /// intl 的数字 locale：繁中映射到 zh_TW（见 [appLocaleToIntlLocale]）
+  static String get _intlLocale => appLocaleToIntlLocale(AppLocales.current);
+
+  /// 固定 1 位小数，跟随当前语言（60.5 / 60,5 / 60.5）
   static String decimal1(num value) {
     return intl.NumberFormat.decimalPatternDigits(
-      locale: AppLocales.current.localeName,
+      locale: _intlLocale,
       decimalDigits: 1,
     ).format(value);
   }
@@ -28,7 +31,7 @@ class AppNumberFormat {
   /// 固定 0 位小数
   static String decimal0(num value) {
     return intl.NumberFormat.decimalPatternDigits(
-      locale: AppLocales.current.localeName,
+      locale: _intlLocale,
       decimalDigits: 0,
     ).format(value);
   }
@@ -36,21 +39,33 @@ class AppNumberFormat {
   /// 整数 / 小数自适应：1 → "1"，1.5 → "1.5"（跟随语言）
   static String compact(num value) {
     final pattern = value == value.roundToDouble()
-        ? intl.NumberFormat.decimalPattern(AppLocales.current.localeName)
+        ? intl.NumberFormat.decimalPattern(_intlLocale)
         : intl.NumberFormat.decimalPatternDigits(
-            locale: AppLocales.current.localeName,
+            locale: _intlLocale,
             decimalDigits: 1,
           );
     return pattern.format(value);
   }
 
-  /// 百分比，固定 1 位小数（如 87.5% / 87,5 % / ٨٧٫٥٪）
+  /// 百分比，固定 1 位小数（如 87.5% / 87,5 % / 87.5٪）
   static String percent1(num value) {
-    final formatted = intl.NumberFormat.decimalPatternDigits(
-      locale: AppLocales.current.localeName,
+    final format = intl.NumberFormat.decimalPercentPattern(
+      locale: _intlLocale,
       decimalDigits: 1,
-    ).format(value);
-    return '$formatted%';
+    );
+    return ltrNumber(format.format(value / 100));
+  }
+
+  /// 百分比，不保留小数（如 100% / 100 % / 100٪）。
+  ///
+  /// 用于达成率这类本身就是整数的指标；`percent1` 会显示成 "100.0%"，
+  /// 读起来像仪表盘而不是给人看的一句话。
+  static String percent0(num value) {
+    final format = intl.NumberFormat.decimalPercentPattern(
+      locale: _intlLocale,
+      decimalDigits: 0,
+    );
+    return ltrNumber(format.format(value / 100));
   }
 
   /// 快速符号（+ / − / 无）用于「较上次变化」这类对比数值。
@@ -85,17 +100,26 @@ class AppRelativeDate {
     if (diff == 1) return l10n.commonYesterday;
     if (diff == 2) return l10n.commonDayBeforeYesterday;
     final now = DateTime.now();
+    final locale = appLocaleToIntlLocale(l10n);
     if (date.year == now.year) {
-      return intl.DateFormat('MMMd', l10n.localeName).format(date);
+      return _dateFormat('MMMd', locale).format(date);
     }
-    return intl.DateFormat('yMMMd', l10n.localeName).format(date);
+    return _dateFormat('yMMMd', locale).format(date);
   }
 
   /// 短标签 + 星期：「今天 星期二」
   static String shortLabelWithWeekday(DateTime date) {
-    final weekday = intl.DateFormat('EEEE', AppLocales.current.localeName)
-        .format(date);
+    final weekday = _dateFormat(
+      'EEEE',
+      appLocaleToIntlLocale(AppLocales.current),
+    ).format(date);
     return '${shortLabel(date)} $weekday';
+  }
+
+  static intl.DateFormat _dateFormat(String pattern, String locale) {
+    final format = intl.DateFormat(pattern, locale);
+    format.useNativeDigits = false;
+    return format;
   }
 }
 

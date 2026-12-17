@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">भोजन फ़ोटो</string>
+    <string name="shortcut_snap_meal_long">भोजन की फ़ोटो लें</string>
+    <string name="shortcut_quick_record_short">त्वरित दर्ज</string>
+    <string name="shortcut_quick_record_long">त्वरित रिकॉर्ड शीट खोलें</string>
+</resources>

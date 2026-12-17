@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">Photo de repas</string>
+    <string name="shortcut_snap_meal_long">Prendre un repas en photo</string>
+    <string name="shortcut_quick_record_short">Note rapide</string>
+    <string name="shortcut_quick_record_long">Ouvrir la saisie rapide</string>
+</resources>

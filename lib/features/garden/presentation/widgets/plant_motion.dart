@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/features/garden/models/plant_species.dart';
 import 'package:glow_app/features/garden/presentation/widgets/plant_view.dart';
@@ -88,15 +87,27 @@ class _BreathingPlantState extends State<BreathingPlant>
     // 初始相位随机一点：同一屏有两株时不会同步摆动。
     // 用 index 无关的常量偏移即可，不必真的随机（那会让测试不可复现）。
     _controller.value = (widget.size % 7) / 7;
-    if (widget.animated) _controller.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
   }
 
   @override
   void didUpdateWidget(BreathingPlant oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animated && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!widget.animated && _controller.isAnimating) {
+    _syncAnimation();
+  }
+
+  void _syncAnimation() {
+    final reduce = PlantMotion.reducedMotion(context);
+    if (widget.animated && !reduce) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else if (_controller.isAnimating) {
       _controller.stop();
       _controller.value = 0;
     }
@@ -295,8 +306,9 @@ class _RollingDigit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fontSize = style.fontSize ?? 16;
-    // 留 8% 余量：正好卡行高会切掉数字的上下沿
-    final height = fontSize * (style.height ?? 1.2) * 1.08;
+    final textScale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+    // 留 8% 余量：正好卡行高会切掉数字的上下沿，并随系统字体放大倍数缩放
+    final height = fontSize * (style.height ?? 1.2) * 1.08 * textScale;
 
     return ClipRect(
       child: SizedBox(

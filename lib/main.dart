@@ -14,9 +14,11 @@ import 'package:glow_app/core/services/preferences_service.dart';
 import 'package:glow_app/core/services/mock_data_service.dart';
 import 'package:glow_app/core/services/date_change_service.dart';
 import 'package:glow_app/core/services/background_task_service.dart';
+import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/providers/data_refresh.dart';
 import 'package:glow_app/l10n/app_localizations.dart';
+import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/meal/providers/meal_provider.dart';
 import 'package:glow_app/features/exercise/providers/exercise_provider.dart';
 import 'package:glow_app/features/sleep/providers/sleep_provider.dart';
@@ -46,12 +48,6 @@ void main() async {
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
     ]);
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-      ),
-    );
   }
 
   // 先起 UI。首帧只需要主题和骨架，不需要数据。
@@ -97,6 +93,8 @@ class GlowApp extends ConsumerStatefulWidget {
 class _GlowAppState extends ConsumerState<GlowApp>
     with WidgetsBindingObserver {
   StreamSubscription<BackgroundTask>? _taskSubscription;
+  final GlobalKey<ScaffoldMessengerState> _rootMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -159,10 +157,65 @@ class _GlowAppState extends ConsumerState<GlowApp>
   }
 
   void _onBackgroundTaskDone(BackgroundTask task) {
-    if (task.status != TaskStatus.completed) return;
-    if (!task.id.startsWith('import_')) return;
-    // 导入失败时 runInBackground 走 failed 分支，不会到这里
-    refreshAllModules(ref);
+    if (!mounted) return;
+    if (task.status == TaskStatus.completed) {
+      if (task.id.startsWith('import_')) {
+        refreshAllModules(ref);
+      }
+      _showGlobalTaskSnackBar(task, isError: false);
+    } else if (task.status == TaskStatus.failed) {
+      _showGlobalTaskSnackBar(task, isError: true);
+    }
+  }
+
+  void _showGlobalTaskSnackBar(BackgroundTask task, {required bool isError}) {
+    final messenger = _rootMessengerKey.currentState;
+    if (messenger == null) return;
+    final l10n = AppLocales.current;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isError ? l10n.taskFailed(task.title) : task.title,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  if (isError && task.error != null)
+                    Text(
+                      task.error!,
+                      style: const TextStyle(fontSize: 12),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  else if (!isError && task.result != null)
+                    Text(
+                      task.result!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isError ? GlowColors.danger : GlowColors.successDeep,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        duration: Duration(seconds: isError ? 5 : 4),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
   void _initDateChangeService() {
@@ -182,10 +235,12 @@ class _GlowAppState extends ConsumerState<GlowApp>
     ref.read(waterNotifierProvider.notifier).refresh();
     ref.read(weightNotifierProvider.notifier).refresh();
     
-    // 刷新数据总览
+    // 刷新数据总览与轻断食结算
     ref.invalidate(allDailySummariesProvider);
     ref.invalidate(todaySummaryProvider);
+    ref.invalidate(recentSummariesProvider);
     ref.invalidate(summaryByDateProvider);
+    unawaited(ref.read(fastingNotifierProvider.notifier).settleIfNeeded());
     
     // 更新当前日期 provider
     ref.read(currentDateProvider.notifier).state = DateChangeService.instance.trackedDate;
@@ -217,6 +272,8 @@ class _GlowAppState extends ConsumerState<GlowApp>
     ref.watch(dateChangeEventProvider);
     
     return MaterialApp(
+      scaffoldMessengerKey: _rootMessengerKey,
+      navigatorKey: glowNavigatorKey,
       title: title,
       debugShowCheckedModeBanner: false,
       
@@ -254,7 +311,15 @@ class _GlowAppState extends ConsumerState<GlowApp>
       // 供 AppDateUtils / ExportService 等无 context 的纯 Dart 层使用。
       builder: (context, child) {
         AppLocales.bind(AppLocalizations.of(context));
-        return child ?? const SizedBox.shrink();
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final overlayStyle = (isDark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark)
+            .copyWith(statusBarColor: Colors.transparent);
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: child ?? const SizedBox.shrink(),
+        );
       },
     );
   }

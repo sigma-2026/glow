@@ -141,7 +141,7 @@ object WidgetRenderer {
         snapshot: WidgetData.Snapshot
     ) {
         if (!variant.hasPill) return
-        views.setTextViewText(R.id.progress_pill, "${snapshot.done}/${snapshot.total}")
+        views.setTextViewText(R.id.progress_pill, "\u2066${snapshot.done}/${snapshot.total}\u2069")
         // 满额时换成运动绿（与 App 里「今天全部完成」同一语义）
         if (snapshot.total > 0 && snapshot.done == snapshot.total) {
             views.setTextColor(R.id.progress_pill, context.getColor(R.color.glow_success))
@@ -221,18 +221,18 @@ object WidgetRenderer {
         if (!variant.hasWeight) return
         val weight = snapshot.weight
         if (weight == null) {
-            // 没有体重时主数值留空，只在小标签写「未记录」。
-            // 不要写成「—」：Inter Tight 的 em dash 在 30sp 下会被渲染成
-            // 一条粗黑杠；也不要写成「未记录」四个字——它在 30sp 下会
-            // 挤爆中间那一列，还会被截成「Not」。留空是最干净的表达。
             views.setTextViewText(R.id.weight_value, "")
+            views.setViewVisibility(R.id.weight_unit, View.GONE)
             if (variant.hasWeightLabel) {
                 views.setTextViewText(R.id.weight_label, strings.weight)
             }
             return
         }
-        if (variant.hasWeight) views.setViewVisibility(R.id.weight_unit, View.VISIBLE)
-        views.setTextViewText(R.id.weight_value, formatWeight(weight))
+        val isLb = snapshot.weightUnit == "lb"
+        val displayWeight = if (isLb) weight * 2.20462262185 else weight
+        views.setViewVisibility(R.id.weight_unit, View.VISIBLE)
+        views.setTextViewText(R.id.weight_unit, if (isLb) "lb" else "kg")
+        views.setTextViewText(R.id.weight_value, formatWeight(displayWeight))
         if (variant.hasWeightLabel) {
             views.setTextViewText(R.id.weight_label, strings.weight)
         }
@@ -326,9 +326,9 @@ object WidgetRenderer {
 
     private fun speciesName(context: Context, id: String, strings: WidgetStrings): String =
         when (id) {
-            "mint" -> context.getString(R.string.plant_mint)
-            "rosemary" -> context.getString(R.string.plant_rosemary)
-            else -> context.getString(R.string.plant_basil)
+            "mint" -> strings.mint
+            "rosemary" -> strings.rosemary
+            else -> strings.basil
         }
 
     /** 体重格式：始终 1 位小数，与 App 的 AppNumberFormat.decimal1 对齐。 */

@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/services/share_image_service.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
+import 'package:glow_app/core/utils/number_format.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
+import 'package:glow_app/features/garden/models/garden_state.dart';
 import 'package:glow_app/features/garden/models/plant_species.dart';
 import 'package:glow_app/features/garden/providers/garden_provider.dart';
 import 'package:glow_app/features/garden/presentation/widgets/plant_motion.dart';
@@ -131,7 +134,7 @@ class PlantShareCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        dateRange,
+                        ltrNumber(dateRange),
                         style: const TextStyle(
                           fontFamily: GlowFonts.body,
                           fontSize: 11,
@@ -141,36 +144,7 @@ class PlantShareCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      '$days',
-                      style: const TextStyle(
-                        fontFamily: GlowFonts.display,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w600,
-                        height: 1.0,
-                        color: GlowColors.coral,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      // 这里要的是**天数单位**（天 / days），不是日期区间。
-                      // 左栏已经写过一次区间了，原来在这里重复一遍，
-                      // 结果是「1  11.23 – 11.23」：大数字后面跟着一段
-                      // 一模一样的日期，看起来像渲染坏了。
-                      AppLocales.current.plantShareDaysUnit(days),
-                      style: const TextStyle(
-                        fontFamily: GlowFonts.body,
-                        fontSize: 11,
-                        color: GlowColors.inkTertiary,
-                      ),
-                    ),
-                  ],
-                ),
+                _buildDaysReadout(l10n.plantShareDaysUnit(days)),
               ],
             ),
           ),
@@ -178,12 +152,52 @@ class PlantShareCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildDaysReadout(String localizedDays) {
+    const numberStyle = TextStyle(
+      fontFamily: GlowFonts.display,
+      fontSize: 26,
+      fontWeight: FontWeight.w600,
+      height: 1.0,
+      color: GlowColors.coral,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    const unitStyle = TextStyle(
+      fontFamily: GlowFonts.body,
+      fontSize: 11,
+      color: GlowColors.inkTertiary,
+    );
+
+    final match = RegExp(r'[0-9\u0660-\u0669]+').firstMatch(localizedDays);
+    if (match == null) {
+      return Text(localizedDays, style: unitStyle);
+    }
+
+    final prefix = localizedDays.substring(0, match.start);
+    final digits = ltrNumber(match.group(0)!);
+    final suffix = localizedDays.substring(match.end);
+
+    return Text.rich(
+      TextSpan(
+        style: unitStyle,
+        children: [
+          if (prefix.isNotEmpty) TextSpan(text: prefix),
+          TextSpan(text: digits, style: numberStyle),
+          if (suffix.isNotEmpty) TextSpan(text: suffix),
+        ],
+      ),
+    );
+  }
 }
 
 /// 打开植物分享面板：预览 + 分享。
-Future<void> showPlantShareCardSheet(BuildContext context) {
+Future<void> showPlantShareCardSheet(
+  BuildContext context, {
+  PlantSpecimen? specimen,
+}) {
   return showModalBottomSheet(
     context: context,
+    barrierLabel: context.l10n.sheetDismissLabel,
     isScrollControlled: true,
     useSafeArea: false,
     backgroundColor: Colors.transparent,
@@ -191,12 +205,13 @@ Future<void> showPlantShareCardSheet(BuildContext context) {
     isDismissible: true,
     enableDrag: true,
     constraints: const BoxConstraints(maxWidth: double.infinity),
-    builder: (context) => const _PlantShareSheet(),
+    builder: (context) => _PlantShareSheet(specimen: specimen),
   );
 }
 
 class _PlantShareSheet extends ConsumerStatefulWidget {
-  const _PlantShareSheet();
+  final PlantSpecimen? specimen;
+  const _PlantShareSheet({this.specimen});
 
   @override
   ConsumerState<_PlantShareSheet> createState() => _PlantShareSheetState();
@@ -210,9 +225,18 @@ class _PlantShareSheetState extends ConsumerState<_PlantShareSheet> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final view = ref.watch(gardenViewProvider);
-    final species = view.species ?? PlantSpecies.basil;
+    final specimen = widget.specimen;
+    final species = specimen?.species ?? view.species ?? PlantSpecies.basil;
+    final days = specimen?.days ?? view.grownDays;
+    final dateRange = specimen != null
+        ? _specimenRangeText(specimen)
+        : _dateRangeText(view);
+    final mature = specimen != null || view.isMature;
 
     return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
       decoration: BoxDecoration(
         color: context.glowColors.surface,
         borderRadius: const BorderRadius.vertical(
@@ -249,29 +273,64 @@ class _PlantShareSheetState extends ConsumerState<_PlantShareSheet> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      l10n.plantShareAction,
-                      style: TextStyle(
-                        fontFamily: GlowFonts.display,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                        color: context.glowColors.ink,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.plantShareAction,
+                            style: TextStyle(
+                              fontFamily: GlowFonts.display,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
+                              color: context.glowColors.ink,
+                            ),
+                          ),
+                        ),
+                        Semantics(
+                          button: true,
+                          label: l10n.commonClose,
+                          child: GlowPressable(
+                            onTap: () => Navigator.of(context).maybePop(),
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: context.glowColors.sunken,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 18,
+                                    color: context.glowColors.inkOnWarm,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 14),
                     Center(
                       // 卡片从下方抬起并轻微回正 —— 像被「放」在桌上，
-                      // 而不是凭空出现。
-                      child: CardLiftIn(
-                        delay: const Duration(milliseconds: 120),
-                        child: RepaintBoundary(
-                        key: _cardKey,
-                        child: PlantShareCard(
-                          species: species,
-                          days: view.grownDays,
-                          dateRange: _dateRangeText(view),
-                          mature: view.isMature,
-                        ),
+                      // 而不是凭空出现；窄屏下等比缩放到可用宽度内，导出分辨率仍按 360px 渲染。
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: CardLiftIn(
+                          delay: const Duration(milliseconds: 120),
+                          child: RepaintBoundary(
+                            key: _cardKey,
+                            child: PlantShareCard(
+                              species: species,
+                              days: days,
+                              dateRange: dateRange,
+                              mature: mature,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -281,47 +340,57 @@ class _PlantShareSheetState extends ConsumerState<_PlantShareSheet> {
                       scale: _sharing ? 0.97 : 1.0,
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOut,
-                      child: GestureDetector(
-                      onTap: _sharing ? null : _share,
-                      child: Container(
-                        height: 50,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          gradient: GlowDecorations.coralGradient,
-                          borderRadius: BorderRadius.circular(GlowRadius.md),
-                          boxShadow:
-                              GlowDecorations.coralGlow(opacity: 0.22),
-                        ),
-                        child: _sharing
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation(
-                                    Colors.white,
-                                  ),
-                                ),
-                              )
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.ios_share,
-                                      size: 17, color: Colors.white),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    l10n.plantShareAction,
-                                    style: const TextStyle(
-                                      fontFamily: GlowFonts.body,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white,
+                      child: Semantics(
+                        button: true,
+                        label: l10n.plantShareAction,
+                        child: GlowPressable(
+                          onTap: _sharing ? null : _share,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 50),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              gradient: GlowDecorations.coralGradient,
+                              borderRadius: BorderRadius.circular(GlowRadius.md),
+                              boxShadow:
+                                  GlowDecorations.coralGlow(opacity: 0.22),
+                            ),
+                            child: _sharing
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation(
+                                        Colors.white,
+                                      ),
                                     ),
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(Icons.ios_share,
+                                          size: 17, color: Colors.white),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          l10n.plantShareAction,
+                                          style: const TextStyle(
+                                            fontFamily: GlowFonts.body,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
+                          ),
+                        ),
                       ),
-                    ),
                     ),
                   ],
                 ),
@@ -336,10 +405,35 @@ class _PlantShareSheetState extends ConsumerState<_PlantShareSheet> {
   Future<void> _share() async {
     setState(() => _sharing = true);
     try {
-      await ShareImageService.instance.captureAndShare(_cardKey);
+      final ok = await ShareImageService.instance.captureAndShare(
+        _cardKey,
+        text: widget.specimen?.species.label ??
+            ref.read(gardenViewProvider).species?.label,
+      );
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.shareFailed)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.shareFailed)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
+  }
+
+  String _specimenRangeText(PlantSpecimen specimen) {
+    final s = DateTime.tryParse(specimen.start);
+    final e = DateTime.tryParse(specimen.end);
+    if (s == null || e == null) return specimen.start;
+    if (s.year != e.year) {
+      return '${s.year}.${s.month}.${s.day} – ${e.year}.${e.month}.${e.day}';
+    }
+    return '${s.month}.${s.day} – ${e.month}.${e.day}';
   }
 
   /// 本轮区间：种下日期 → 今天。

@@ -36,7 +36,10 @@ data class WidgetStrings(
      */
     val dayProgress: String,
     /** 还没选植物时的一行提示 */
-    val noPlant: String
+    val noPlant: String,
+    val basil: String,
+    val mint: String,
+    val rosemary: String
 ) {
     companion object {
         /**
@@ -45,17 +48,20 @@ data class WidgetStrings(
          */
         fun forContext(context: Context, appLocale: String?): WidgetStrings {
             val code = appLocale?.takeIf { it.isNotBlank() }
-                ?: Locale.getDefault().language
+                ?: Locale.getDefault().toLanguageTag()
             return forLanguage(code)
         }
 
         fun forLanguage(code: String): WidgetStrings {
-            // App 把繁体中文存成独立 locale（zh_Hant / zh-TW / zh-HK）
+            // App 把繁体中文存成独立 locale（zh_Hant / zh-Hant-TW / zh-TW / zh-HK / zh-MO）
+            val norm = code.trim().replace('_', '-').lowercase(Locale.ROOT)
             val key = when {
-                code.startsWith("zh-Hant") -> "zh_Hant"
-                code == "zh_TW" || code == "zh_HK" || code == "zh_MO" -> "zh_Hant"
-                code.startsWith("zh") -> "zh"
-                else -> code.substringBefore('-').substringBefore('_')
+                norm.startsWith("zh-hant") ||
+                    norm.startsWith("zh-tw") ||
+                    norm.startsWith("zh-hk") ||
+                    norm.startsWith("zh-mo") -> "zh_Hant"
+                norm.startsWith("zh") -> "zh"
+                else -> norm.substringBefore('-')
             }
             return table[key] ?: table["en"]!!
         }
@@ -67,7 +73,8 @@ data class WidgetStrings(
                 notRecorded = "Not recorded",
                 achieved = "On track", notAchieved = "Off track",
                 dayProgress = "Day %1\$d of %2\$d",
-                noPlant = "Choose a windowsill herb"
+                noPlant = "Choose a windowsill herb",
+                basil = "Basil", mint = "Mint", rosemary = "Rosemary"
             ),
             "zh" to WidgetStrings(
                 weight = "体重", meal = "饮食", exercise = "运动",
@@ -75,7 +82,8 @@ data class WidgetStrings(
                 notRecorded = "未记录",
                 achieved = "已达标", notAchieved = "未达标",
                 dayProgress = "第 %1\$d / %2\$d 天",
-                noPlant = "选一株窗台香草"
+                noPlant = "选一株窗台香草",
+                basil = "罗勒", mint = "薄荷", rosemary = "迷迭香"
             ),
             "zh_Hant" to WidgetStrings(
                 weight = "體重", meal = "飲食", exercise = "運動",
@@ -83,7 +91,8 @@ data class WidgetStrings(
                 notRecorded = "未記錄",
                 achieved = "已達標", notAchieved = "未達標",
                 dayProgress = "第 %1\$d / %2\$d 天",
-                noPlant = "選一株窗台香草"
+                noPlant = "選一株窗台香草",
+                basil = "羅勒", mint = "薄荷", rosemary = "迷迭香"
             ),
             "ja" to WidgetStrings(
                 weight = "体重", meal = "食事", exercise = "運動",
@@ -91,7 +100,8 @@ data class WidgetStrings(
                 notRecorded = "未記録",
                 achieved = "達成", notAchieved = "未達成",
                 dayProgress = "%2\$d 日中 %1\$d 日目",
-                noPlant = "窓辺のハーブを選ぶ"
+                noPlant = "窓辺のハーブを選ぶ",
+                basil = "バジル", mint = "ミント", rosemary = "ローズマリー"
             ),
             "ko" to WidgetStrings(
                 weight = "체중", meal = "식사", exercise = "운동",
@@ -99,7 +109,8 @@ data class WidgetStrings(
                 notRecorded = "기록 없음",
                 achieved = "달성", notAchieved = "미달성",
                 dayProgress = "%2\$d일 중 %1\$d일째",
-                noPlant = "창가 허브를 골라 보세요"
+                noPlant = "창가 허브를 골라 보세요",
+                basil = "바질", mint = "민트", rosemary = "로즈메리"
             ),
             "es" to WidgetStrings(
                 weight = "Peso", meal = "Comidas", exercise = "Ejercicio",
@@ -107,7 +118,8 @@ data class WidgetStrings(
                 notRecorded = "Sin registro",
                 achieved = "En meta", notAchieved = "Fuera de meta",
                 dayProgress = "Día %1\$d de %2\$d",
-                noPlant = "Elige una hierba de ventana"
+                noPlant = "Elige una hierba de ventana",
+                basil = "Albahaca", mint = "Menta", rosemary = "Romero"
             ),
             "pt" to WidgetStrings(
                 weight = "Peso", meal = "Refeições", exercise = "Exercício",
@@ -115,7 +127,8 @@ data class WidgetStrings(
                 notRecorded = "Sem registro",
                 achieved = "Na meta", notAchieved = "Fora da meta",
                 dayProgress = "Dia %1\$d de %2\$d",
-                noPlant = "Escolha uma erva de janela"
+                noPlant = "Escolha uma erva de janela",
+                basil = "Manjericão", mint = "Hortelã", rosemary = "Alecrim"
             ),
             "fr" to WidgetStrings(
                 weight = "Poids", meal = "Repas", exercise = "Sport",
@@ -123,7 +136,8 @@ data class WidgetStrings(
                 notRecorded = "Non renseigné",
                 achieved = "Objectif atteint", notAchieved = "Objectif manqué",
                 dayProgress = "Jour %1\$d sur %2\$d",
-                noPlant = "Choisissez un aromate de rebord"
+                noPlant = "Choisissez un aromate de rebord",
+                basil = "Basilic", mint = "Menthe", rosemary = "Romarin"
             ),
             "de" to WidgetStrings(
                 weight = "Gewicht", meal = "Essen", exercise = "Sport",
@@ -131,7 +145,8 @@ data class WidgetStrings(
                 notRecorded = "Nicht erfasst",
                 achieved = "Ziel erreicht", notAchieved = "Ziel verfehlt",
                 dayProgress = "Tag %1\$d von %2\$d",
-                noPlant = "Wähle ein Fensterbank-Kraut"
+                noPlant = "Wähle ein Fensterbank-Kraut",
+                basil = "Basilikum", mint = "Minze", rosemary = "Rosmarin"
             ),
             "it" to WidgetStrings(
                 weight = "Peso", meal = "Pasti", exercise = "Esercizio",
@@ -139,7 +154,8 @@ data class WidgetStrings(
                 notRecorded = "Non registrato",
                 achieved = "Obiettivo raggiunto", notAchieved = "Obiettivo mancato",
                 dayProgress = "Giorno %1\$d di %2\$d",
-                noPlant = "Scegli un'erba da davanzale"
+                noPlant = "Scegli un'erba da davanzale",
+                basil = "Basilico", mint = "Menta", rosemary = "Rosmarino"
             ),
             "ru" to WidgetStrings(
                 weight = "Вес", meal = "Питание", exercise = "Спорт",
@@ -147,7 +163,8 @@ data class WidgetStrings(
                 notRecorded = "Нет записи",
                 achieved = "Цель достигнута", notAchieved = "Цель не достигнута",
                 dayProgress = "День %1\$d из %2\$d",
-                noPlant = "Выберите траву для подоконника"
+                noPlant = "Выберите траву для подоконника",
+                basil = "Базилик", mint = "Мята", rosemary = "Розмарин"
             ),
             "ar" to WidgetStrings(
                 weight = "الوزن", meal = "الطعام", exercise = "الرياضة",
@@ -155,7 +172,8 @@ data class WidgetStrings(
                 notRecorded = "غير مسجّل",
                 achieved = "ضمن الهدف", notAchieved = "خارج الهدف",
                 dayProgress = "اليوم %1\$d من %2\$d",
-                noPlant = "اختر عشبة لِنافذتك"
+                noPlant = "اختر عشبة لِنافذتك",
+                basil = "ريحان", mint = "نعناع", rosemary = "إكليل الجبل"
             ),
             "hi" to WidgetStrings(
                 weight = "वज़न", meal = "खाना", exercise = "व्यायाम",
@@ -163,7 +181,8 @@ data class WidgetStrings(
                 notRecorded = "दर्ज नहीं",
                 achieved = "लक्ष्य पूरा", notAchieved = "लक्ष्य अधूरा",
                 dayProgress = "%2\$d में से दिन %1\$d",
-                noPlant = "खिड़की के लिए एक जड़ी-बूटी चुनें"
+                noPlant = "खिड़की के लिए एक जड़ी-बूटी चुनें",
+                basil = "तुलसी", mint = "पुदीना", rosemary = "रोज़मेरी"
             ),
             "id" to WidgetStrings(
                 weight = "Berat badan", meal = "Makanan", exercise = "Olahraga",
@@ -171,7 +190,8 @@ data class WidgetStrings(
                 notRecorded = "Belum dicatat",
                 achieved = "Tercapai", notAchieved = "Belum tercapai",
                 dayProgress = "Hari %1\$d dari %2\$d",
-                noPlant = "Pilih herbal untuk ambang jendela"
+                noPlant = "Pilih herbal untuk ambang jendela",
+                basil = "Kemangi", mint = "Mint", rosemary = "Rosemary"
             ),
             "tr" to WidgetStrings(
                 weight = "Kilo", meal = "Yemek", exercise = "Egzersiz",
@@ -179,7 +199,8 @@ data class WidgetStrings(
                 notRecorded = "Kayıt yok",
                 achieved = "Hedef tutuldu", notAchieved = "Hedef tutulmadı",
                 dayProgress = "%2\$d günün %1\$d. günü",
-                noPlant = "Pencere için bir bitki seç"
+                noPlant = "Pencere için bir bitki seç",
+                basil = "Fesleğen", mint = "Nane", rosemary = "Biberiye"
             ),
             "vi" to WidgetStrings(
                 weight = "Cân nặng", meal = "Bữa ăn", exercise = "Vận động",
@@ -187,7 +208,8 @@ data class WidgetStrings(
                 notRecorded = "Chưa ghi",
                 achieved = "Đạt mục tiêu", notAchieved = "Chưa đạt",
                 dayProgress = "Ngày %1\$d / %2\$d",
-                noPlant = "Chọn một loại rau thơm cho bệ cửa"
+                noPlant = "Chọn một loại rau thơm cho bệ cửa",
+                basil = "Húng quế", mint = "Bạc hà", rosemary = "Hương thảo"
             ),
             "th" to WidgetStrings(
                 weight = "น้ำหนัก", meal = "อาหาร", exercise = "ออกกำลังกาย",
@@ -195,7 +217,9 @@ data class WidgetStrings(
                 notRecorded = "ยังไม่บันทึก",
                 achieved = "ถึงเป้าหมาย", notAchieved = "ไม่ถึงเป้าหมาย",
                 dayProgress = "วันที่ %1\$d จาก %2\$d",
-                noPlant = "เลือกสมุนไพรริมหน้าต่าง"
-            ),        )
+                noPlant = "เลือกสมุนไพรริมหน้าต่าง",
+                basil = "โหระพา", mint = "สะระแหน่", rosemary = "โรสแมรี"
+            ),
+        )
     }
 }

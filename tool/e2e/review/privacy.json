@@ -1,0 +1,213 @@
+{
+  "group": "privacy",
+  "items": [
+    {
+      "id": "privacy-01",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/core/services/export_service.dart:1046-1066 `exportAndShare()` 在 exportToZip/exportToExcel 后直接 `Share.shareXFiles([XFile(filePath)], subject: ..., text: AppLocales.current.exportShareText)`，没有“保存到本机”分支，也不检查 ShareResult 的 status；`exportShareText`（lib/l10n/app_en.arb:865 \"My health records\"）与备份场景不符。",
+      "reason": "源码路径确认；截图 .screenshots/e2e/privacy/04_after_tap_zip.png 显示分享面板只有 Quick Share/Drive/Bluetooth/Gmail/Gmail Chat，无本机文件夹目标，文件名顶栏即 Sharing 1 file；share_plus 12.0.2 的 `SharePlus.instance.share()` 会返回 `ShareResultStatus.dismissed/success/unavailable`，当前代码完全忽略。降为 P2：导出文件本身能生成并可经分享面板交出，缺的是本机直存出口与取消反馈，属重要能力缺口但不是数据丢失。",
+      "action": "在 settings_page.dart:1360 `_showExportFormatDialog()` 里给两种格式各提供两个动作或选中格式后再选：①主按钮“保存到本机/Save to this device”——用已依赖的 file_picker 10.3.10 `FilePicker.platform.saveFile(fileName: basename, bytes: await File(path).readAsBytes())`（Android 走 ACTION_CREATE_DOCUMENT，取消返回 null），成功后 Snackbar 显示 `l10n.exportSavedTo(fileName)`；②次按钮“分享/Share”，并把 export_service.dart:1061 改为 `SharePlus.instance.share(ShareParams(files:[XFile(filePath)], subject: subject))`（`Share.shareXFiles` 在 12.x 已 @Deprecated），检查 `result.status == ShareResultStatus.dismissed` 时 Snackbar 提示 `l10n.exportShareCancelled`；把 app_en.arb:865 `exportShareText` 改为“Glow health data backup”（17 个 ARB 同步，或直接不传 text）；在格式弹窗底部加一行“分享后文件会离开本机，请只发给你信任的位置”。可选继续：用 `AppSystemChannel` 类似方式探 Android SAF 保存目录。",
+      "effort": "M",
+      "risk": "file_picker saveFile 在 Android/iOS 要求传入整个 bytes，含大量照片的 ZIP 会整包进内存，超大备份可能 OOM；若担心可退化为“保存到 Downloads 由原生通道写”。ShareResultStatus 在部分 OEM 上可能返回 unavailable，不要据此阻断“已保存”判定。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-02",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/core/services/export_service.dart:900 在 `exportToZip()` 生成临时文件后、`exportAndShare()` 调起分享面板之前就 `PreferencesService.instance.markBackedUp()`；lib/features/home/presentation/widgets/backup_nudge_card.dart:142-154 `_export()` 只要 `exportAndShare` 不抛异常就 `_dismiss()`。`getLastBackupAt()`（lib/core/services/preferences_service.dart:438-442）全仓只有 backup_nudge_card.dart:46 一处用来隐藏提醒，设置页从未展示。",
+      "reason": "源码逐行确认，符合“取消分享也算已备份、设置页看不到上次备份时间”。截图 04 是分享面板本身；备份提醒只在 recordedDays>=3 时才出现，本次数据少未触发，但逻辑链路（markBackedUp 早于分享、_dismiss 无条件执行）确定。降为 P2：不会直接毁数据，但会让用户误以为已有可用备份并永久关掉唯一提醒（系统备份已关的代价）。",
+      "action": "① 把 `markBackedUp()` 从 exportToZip（export_service.dart:897-900）移到“确认已落盘”之后：让 `exportAndShare` 返回 bool 或 ShareResultStatus，仅当本机保存成功或 `ShareResultStatus.success` 时调用 `markBackedUp()`；dismissed 时不写并在 Snackbar 提示取消。② backup_nudge_card.dart:145-149 改为仅在 `exportAndShare` 返回已备份时才 `_dismiss()`（或改为检查 `getLastBackupAt()!=null`），取消/失败保留卡片。③ settings_page.dart:399-410 Export data 行 subtitle 在无运行中任务时显示 `l10n.settingsExportLastBackup(relativeOrDate)`（由 `PreferencesService.instance.getLastBackupAt()` 格式化，如“Last backup: Dec 17, 14:02”），未备份过则维持现副标题；新增 ARB key `settingsExportLastBackup`、`exportShareCancelled`、`exportSavedTo`。",
+      "effort": "M",
+      "risk": "ShareResultStatus.success 在 Android 只表示 chooser 有目标被选中，不保证对方 App 真的保存；对 status==unavailable 建议保守处理（不视为已备份或只提示）。exportToZip 目前只被 exportAndShare 调用，移动 markBackedUp 不会漏掉其它调用方；现有 test/ 无断言依赖 markBackedUp。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-03",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/core/services/database_service.dart:245-252 `clearAllData()` 只 delete 5 张记录表，`user_preferences`（用户名/目标/主题/语言等）保留；lib/features/settings/presentation/pages/settings_page.dart:1962-2010 `_clearAllData()` 只额外清图片/花园/断食并 `setHealthSyncEnabled(false)`，既不调用 Health Connect 的 `revokePermissions()`，也不提示系统权限（CAMERA）仍在。",
+      "reason": "代码确认：用户名来自 user_preferences，清空后保留；设备 dumpsys 也确认 CAMERA granted=true（用户相机授权）。Health Connect 权限在当前设备上现为 granted=false（与报告称“清空后 READ_WEIGHT 仍 true”不一致，可能被 reset/其它复核者撤销过），但代码里全仓无 revoke 调用，Turn off/清空都不收回 HC 授权的结论仍成立。降为 P2：记录与照片确实已清空，残留的是偏好设置与系统授权。注意 Android 不允许 App 主动撤销自身 CAMERA 运行时权限，原建议中“收回相机”不可落地。",
+      "action": "① settings_page.dart:1833-1860 清空确认框加一行说明“设置（名称、目标、外观、语言）和系统权限不会随记录删除”，并加一个可选勾选/次级选项“同时恢复默认设置”（清 `user_preferences` 后 `PreferencesService.instance.reloadFromDatabase()` 并重置 theme/locale provider；默认可不选，避免破坏预期）。② 在 lib/core/services/health_sync_service.dart 增加 `revokeReadAccess()`：`await _health.revokePermissions()`（health 13.3.1 Android 端 HealthDataOperations.kt:91 调 `permissionController.revokeAllPermissions()`），try/catch 吞错；在 `_clearAllData()` 中 `setHealthSyncEnabled(false)` 后调用，并把成功 Snackbar（settings_page.dart:2017-2030）改成带 action 的双行提示：附“打开系统设置”按钮调用已有 `AppSystemChannel.openAppSettings()`（app_system_channel.dart:24 / MainActivity.kt:52）让用户撤销相机权限；新增 ARB `settingsClearedSub`、`settingsClearKeepsNote`、`settingsOpenSystemSettings`、`settingsClearAlsoResetSettings`。③ `_turnOffHealthSync`（settings_page.dart:192-207）同样调用 `revokeReadAccess()`（与 privacy-12 共用）。",
+      "effort": "M",
+      "risk": "revokePermissions 会撤销 Glow 在 Health Connect 的全部授权（目前只有 WEIGHT 读），用户下次启用需重新授权，属预期；必须 try/catch 且不阻塞清空主流程。新增“恢复默认设置”勾选会改变现有清空语义，需同步更新设置页文案与任何依赖清空后保留语言的测试/流程。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-04",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/core/services/export_service.dart:179-211 `_encodeZipInIsolate()` 用 `ZipEncoder().encode(archive)` 明文打包 `data.json`（JsonEncoder 全量 JSON）+ `images/*`，无任何加密；`_showExportFormatDialog()`（settings_page.dart:1360-1386）与 Privacy 弹窗文案（app_en.arb:683-688）均无“未加密/分享即离开本机”提示（全 ARB grep encrypt/加密 为空）。",
+      "reason": "源码确认，截图 04 显示分享面板同时给出 Drive/Gmail 等云端目标；archive 3.6.1 的 ZipEncoder 也没有加密能力。降为 P2：这是一个知情同意/文案缺口，用户仍可自行选择不给云端，但确实缺少必要风险提示。",
+      "action": "最小可落地：在 app_en.arb/app_zh.arb 等 17 个 ARB 新增 `settingsExportUnencryptedNote`（如 \"Backup files aren't encrypted. Anyone who opens this file can read your records — save it somewhere only you can access.\" / \"备份文件未加密，拿到文件的人都能读到你的记录，请保存在只有你能访问的位置。\"），在 settings_page.dart:1372 `_showExportFormatDialog()` 的 content Column 底部以 caption 样式展示；同一条文案在 Privacy 页（privacy-13）再引用一次。不建议现在做 AES 加密导出（archive 3.6.1 不支持 Zip 加密，需引新加密依赖、口令 UI、导入解密与跨端兼容，属 L 且易出错），可作为后续独立需求。",
+      "effort": "S",
+      "risk": "仅改文案/Snackbar，风险低；但需同步 17 个 ARB 并重新 gen-l10n，避免 untranslated 报错。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-05",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/features/settings/presentation/pages/settings_page.dart:1438-1440 “Restore from a backup” 按钮调用 `_importData(skipConfirm: true)`，`_importData`（1517-1550）在 skipConfirm 时跳过 `settingsImportConfirmBody` 确认框；而面板正文 `settingsImportFromOldPhoneSub`（lib/l10n/app_en.arb:486, app_zh.arb:209）只解释系统备份关闭，未说明“合并、同日冲突以导入为准、设置会被覆盖”。实际导入 `importFromZipBytes`（lib/core/services/export_service.dart:1249-1290）对 5 张表及 user_preferences 一律 `ConflictAlgorithm.replace`，备份里的 username 会直接覆盖本机。",
+      "reason": "源码确认：注释（settings_page.dart:1388-1392, 1513-1516）声称面板已解释合并，但 ARB 文案里根本没有任何合并/覆盖字样；截图 10 也只展示系统备份关闭说明。设备测试导入 valid_glow.zip 后结果弹窗直接出现且无确认（截图 15）。降为 P2：用户必须先主动点“从备份恢复”并亲手选文件，误触概率不高，核心问题是覆盖规则未披露；但覆盖同日记录与个人设置属于潜在数据损失，仍需前置确认。",
+      "action": "最短路径(S)：settings_page.dart:1440 改为 `_importData()`（不再 skipConfirm，两个入口都弹现有 `settingsImportConfirmBody` 确认框），并把 1513-1516/1388-1392 注释改掉；同时给 `settingsImportFromOldPhoneSub` 补一句“导入会与现有记录合并，同日冲突以备份为准，备份里的名称/目标等设置会覆盖本机”。更好路径(M)：复用已存在但无调用方的 `ExportService.validateBackupFile()`（export_service.dart:1404-1500）思路做“预览确认”——一次选文件→解析得到 exportTime/各类型条数→弹预览框（文件名、导出时间、记录/照片数、本机现有条数、合并/覆盖规则说明）→确认后才写库；需要把 pick+parse 与 apply 拆成两步，不要把 validate 后再 pick 的两次选文件直接串起来。",
+      "effort": "M",
+      "risk": "加确认会多一步摩擦，但原跳过确认的理由（面板已解释）并不成立；做预览需重构 importFromFile 的返回结构，避免二次弹文件选择器。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-06",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/core/services/database_service.dart:245-252 `clearAllData()` 只 DELETE 行，不执行 `VACUUM`；`getDatabaseSize()`（376-390）读的是 `glow_health.db` 物理文件长度，SQLite 删除行后文件不收缩，于是显示 92.0 KB；settings_page.dart:1717-1760 `_showStorageStatistics()` 原样列为 Database / Total used。",
+      "reason": "截图 .screenshots/e2e/privacy/21_storage_stats_after_clear.png 实见 Database 92.0 KB、Photos 0 B、Total used 92.0 KB，与源码一致。降为 P3：只是物理文件未回收的显示歧义，记录确实清空且不泄露旧内容（页被重用/清零，并非残留可读数据）。",
+      "action": "在 `DatabaseService.clearAllData()` 的非 Web 分支 delete 完成后执行 `await db.execute('VACUUM')`（sqflite 直接支持，需不在事务内）；或至少在 `_showStorageStatistics()` 给 Database 行副标题/说明加“file size, may not shrink immediately”。若采用 VACUUM，清空后仍会保留少量 schema 页（几十 KB 以内），可将 `settingsStorageTotal` 文案改为“Total used”保持即可；新 key 可选 `settingsStorageDatabaseNote`。",
+      "effort": "S",
+      "risk": "VACUUM 会短暂锁库并重写文件，当前数据量极小无感；Web 平台走 `_webStorage` 分支不受影响；不要放在事务中否则报错。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-07",
+      "verdict": "invalid",
+      "severity": "P3",
+      "root_cause": "与报告描述不符：`_decodeZipInIsolate`（lib/core/services/export_service.dart:214-265）只有在归档里找不到 data.json 时才返回 `zipNoData`（→“data.json is missing”）；含 data.json 且 appName=='glow_app' 的 ZIP 会通过校验，随后 `importFromZipBytes`（1136-1318）把 `data:{}` 当空备份正常导入。",
+      "reason": "在当前设备（已装 APK md5 与本地 build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 完全一致：0c03b9a583abd318c7e4e8fe0ccf9af2）上推入 /tmp/privacy_test/glow_like_empty.zip 并走 Settings→从旧手机导入→从备份恢复→选中它，实际弹出的是“导入成功 / 成功导入 0 条记录”，并非“Invalid backup file: data.json is missing”。本地用同版本 archive 3.6.1 对该 fixture 跑同样解码逻辑也确认 dataFile 命中、appName 为 glow_app、data 非 null。原证据截图 14_import_glow_like_empty.png 只是 Settings 页、没有所声称的 Snackbar。真正的相邻问题是：结构不完整/空数据的 Glow-like ZIP 会被当作有效备份并报“导入成功 0 条”，且 exportInvalidZipBadData 在 data 为 null 时才触发。",
+      "action": "不按原建议拆“缺 data.json/非 Glow”错误（现有三档 zipNoData/zipNotOurs/zipDamaged 已能覆盖，文案本身没错）。相邻缺陷建议单独修：在 importFromZipBytes（export_service.dart:1154-1168）校验 `data` 非 null 且包含至少一个已知记录键或非空 preferences，否则抛 `_ImportFailedException(l10n.exportInvalidZipBadData)` 或新增 `exportBackupEmpty`（“This backup contains no records.”）；可顺手检查 `version` 主版本兼容。",
+      "effort": "S",
+      "risk": "严格校验可能误拒合法的空备份（用户确实 0 条记录时导出）；可用“包含已知键”而非“非空”来判定，避免误拒。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-08",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/core/services/export_service.dart:431-437 `_parseExcelInIsolate()` 把 `e.toString()` 放进 `errorDetail`，`_mapIsolateError()`（1117-1133）对 `excelParseFailed` 返回 `l10n.exportParseExcelFailed(detail)`（app_en.arb:943 \"Couldn't parse Excel: {error}\"），lib/main.dart `_showGlobalTaskSnackBar` 把 task.error 以 maxLines:2 直接显示，于是原始异常被截断。",
+      "reason": "截图 16_import_fake_xlsx_result.png（红色 Snackbar 区域实测有内容）显示“Import Excel spreadsheet failed / Couldn't parse Excel: Unsupported operation: Excel format unsupported. Only .xlsx file …”被截断；与代码路径一致。降为 P3：纯错误文案问题，不涉及数据。",
+      "action": "新增 ARB key `exportParseExcelUnreadable`（en: \"This Excel file couldn't be read. Make sure it's a .xlsx exported by Glow and hasn't been edited.\"；zh: \"无法读取这个 Excel 文件。请确认它是 Glow 导出的 .xlsx 且未被修改。\"），17 个 ARB 同步并在 `_mapIsolateError` 的 `excelParseFailed` 分支返回它；`errorDetail` 只 `debugPrint` 记录不展示（`exportParseExcelFailed` 可保留不再用）。",
+      "effort": "S",
+      "risk": "低；同步 17 个 ARB 并重新 gen-l10n，确认没有测试断言旧文案（test/ 无引用）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-09",
+      "verdict": "duplicate",
+      "duplicate_of": "busy-03",
+      "severity": "P2",
+      "root_cause": "lib/features/quick_record/presentation/fast_camera_page.dart:158-238 在 initState 直接 `_initCamera()`→`CameraController(...).initialize()`，首次进入即触发系统 CAMERA 权限框，App 内在请求前没有任何用途说明；系统框里“record video”是 Android 对 CAMERA 权限组的固定措辞（插件只请求 CAMERA，RECORD_AUDIO 已在 AndroidManifest.xml:7 remove），App 无法改动该文案。",
+      "reason": "与 busy-03 是同一根因与同一入口（首次点 Snap to log 被系统相机权限弹窗打断）：busy-03 已指出按钮承诺“2 秒记完”却先弹权限框，并建议“首次点 Snap to log 前加一句半屏内说明再触发系统弹窗”，与本条建议重合；本条额外的视角只是隐私文案要写清“只拍照不录像、照片只存私有目录”。合并到 busy-03 一并处理即可。",
+      "action": "在 busy-03 的同类修复中落地：在首页进入相机前（或在 FastCameraPage 首次 initState 请求权限前）弹一次性的轻量说明框（新 ARB `cameraRationaleTitle`/`cameraRationaleBody`/`cameraRationaleContinue`，文案写明“用于拍餐食/运动照片、只存在 App 私有目录、不上传、不写入系统相册、不录像（系统权限框可能写 record video 是 Android 的分组措辞）”），用户点继续再进入 `_initCamera()`；用 PreferencesService 新 key 记已展示；拒绝后沿用现有 `_permissionDenied` + `cameraPermissionOffBody` 引导与 Library/文字入口（fast_camera_page.dart 现有 UI 已支持），并可复用 `AppSystemChannel.openAppSettings()`。",
+      "effort": "S",
+      "risk": "不要在每次点 Snap to log 都弹说明（只首次）；新增 pref key 不影响其它流程；不要试图改系统弹窗文本。",
+      "verified_by": "code"
+    },
+    {
+      "id": "privacy-10",
+      "verdict": "duplicate",
+      "duplicate_of": "newbie-17",
+      "severity": "P3",
+      "root_cause": "lib/l10n/app_en.arb:486 `settingsImportFromOldPhoneSub` 中句 \"...moving to a new phone or losing this one means the data goes with it.\" 表意含糊（“goes with it”既可指随旧机消失，也可误读为随你迁移）；中文 app_zh.arb:209 写作“数据会一起丢失”无歧义。同段还有“import it on the new phone with ‘Import data’”与当前按钮名“Restore from a backup”不一致。",
+      "reason": "源码与截图 10 确认英文句子确实如此；但这是 newbie-17 已覆盖的同一块“从旧手机导入”说明文案（newbie-17 批评其中文/英文整段太密、长破折号、读不完，并建议精简），属于同一 ARB key 簇（settingsImportFromOldPhoneSub/TileSub）的重复发现，合并到 newbie-17 一起改写即可。降为 P3：中文版清楚，仅英文有歧义，且另一段确认框里有正确解释。",
+      "action": "随 newbie-17 的导入文案精简一并改：`settingsImportFromOldPhoneSub` en 改为 \"Your system backup is off. If you lose this phone or move to a new one, records that aren't in an exported ZIP are gone. Export a ZIP backup first, then tap “Restore from a backup” on the new phone.\"（去掉与按钮不一致的 “Import data” 字样）；17 个 ARB 同步更新。",
+      "effort": "S",
+      "risk": "低；仅文案改动，注意与 privacy-05 新增的合并/覆盖说明放在同一段落里一起重写。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-11",
+      "verdict": "duplicate",
+      "duplicate_of": "privacy-05",
+      "severity": "P2",
+      "root_cause": "settings_page.dart Data 区同屏存在两个导入入口：`_SettingsListTile(settingsImport)`（436-450 行，onTap `_importData` 带确认）与 `_SettingsListTile(settingsImportFromOldPhone)`（423-430 行→`_showMoveToNewPhoneSheet`，其 Restore 按钮在 1438-1440 调 `_importData(skipConfirm: true)`）；两者共用 `_importData`（1517）但确认行为分叉，副标题（settingsImportSubtitle / settingsImportFromOldPhoneTileSub）也没说清 ZIP 全量 vs Excel 仅记录的区别。",
+      "reason": "源码确认两入口行为不一致；与 privacy-05 是同一根因（skipConfirm 分支）和同一修复面，保留 privacy-05 为主条目。P2 维持。",
+      "action": "按 privacy-05 把 Restore 统一改为带确认/预览的流程；并把两个入口合并或分工写清：要么只保留一个 “导入 / 恢复” 入口，要么把下方入口副标题 `settingsImportSubtitle`（app_en.arb:484）改为 “Restore a ZIP backup or import an Excel sheet (records only)”，上方入口在 privacy-10 的重写中保留“换机先导出再恢复”的定位。",
+      "effort": "S",
+      "risk": "合并入口会改动设置页布局与既有截图/文案核对；单独统一确认行为风险最低。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-12",
+      "verdict": "confirmed",
+      "severity": "P2",
+      "root_cause": "lib/features/settings/presentation/pages/settings_page.dart:192-207 `_turnOffHealthSync()` 只 `setHealthSyncEnabled(false)` 并提示 `settingsHealthSyncTurnedOff`（app_en.arb:529，未提系统授权）；`_clearAllData()`（1995-2002）同样只关开关不清 Health Connect 授权；全仓无任何 `Health().revokePermissions()` 调用（health 13.3.1 Android 端 HealthDataOperations.kt:91 支持 `permissionController.revokeAllPermissions()`）。Privacy 弹窗 4 条（app_en.arb:684-687）无一条提 Health Connect；lib/features/weight/providers/weight_provider.dart:235-275 `enableAndSyncFromHealth` 只要 availability ready 就写 `setHealthSyncLastAt(now)`，故授权后行副标题立现 “On · Last synced Dec 17”。",
+      "reason": "源码与截图 27_health_connect_on_dialog.png（仅“Glow only reads…”/Turn off/Cancel/Sync now）、26_health_connect_enabled.png（On · Last synced Dec 17）、28_privacy_dialog.png（4 条无 HC）一致。设备当前 dumpsys 的 READ_WEIGHT 是 granted=false，说明本次复核时刻设备上已被重置/撤销；但 App 代码里不存在撤销路径，因此“Turn off 与清空都不收回系统授权”的结论成立。第③点偏弱：用户主动同步后 Snackbar 已用 `settingsHealthSyncNothingNew`（“Already up to date”）或 `settingsHealthSyncDone(N)` 报结果，“Last synced”只是最近一次成功读取时间，语义没错，可降级为可选优化。",
+      "action": "① health_sync_service.dart 增加 `Future<void> revokeReadAccess()`：`try { await _health.revokePermissions(); } catch (_) {}`；在 `_turnOffHealthSync()`（settings_page.dart:192-207）调用，并把 `settingsHealthSyncTurnedOff` 改为“Sync turned off. Glow no longer reads Health Connect.”，若撤销失败则追加“You can also turn it off in Health Connect → Glow.”并对 `settingsHealthSyncDenied` 类文案保留设置指引。② `_clearAllData()` 中 `setHealthSyncEnabled(false)` 后同样调用 `revokeReadAccess()`（与 privacy-03 共用）。③ Privacy 弹窗（settings_page.dart:2058-2105）新增第 5 条 `settingsPrivacyPoint5`：“5. Health Connect: reads weight only, read-only, stays on this device; you can turn it off or revoke access at any time.”（17 ARB 同步）。④ 可选：`_healthSyncSubtitle()`（settings_page.dart:91-105）在 last==null 时显示“On · Not synced yet”，已有；另可把 `settingsHealthSyncDialogConfirm` 后 Snackbar 与副标题区分开，非必需。",
+      "effort": "M",
+      "risk": "revokePermissions 会撤销 Glow 在 Health Connect 的全部权限（目前仅 WEIGHT 读），下次需重新授权，符合预期；需包 try/catch 且不阻塞清空；iOS 不显示此入口（health_sync_service 仅 Android）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-13",
+      "verdict": "confirmed_needs_rework",
+      "severity": "P3",
+      "root_cause": "lib/features/settings/presentation/pages/settings_page.dart:2058-2105 `_showPrivacyDialog()` 是 AlertDialog+SingleChildScrollView，正文固定为 app_en.arb:683-688 的 4 条（point1 与 point4 都写 never uploads 重复）；没有权限用途清单、没有导出未加密/分享离机提示、没有 Health Connect 说明，也没有任何完整说明入口。项目里没有可链接的公开隐私政策（docs/privacy-backup.md 只是内部文档，且 App 刻意不申请 INTERNET）。",
+      "reason": "源码与截图 28_privacy_dialog.png 确认 4 条文案与重复。原建议中“改为独立页面 + 完整隐私政策链接/版本日期 + 数据存放路径”过重且不现实（无托管政策 URL、无网络权限、不应向用户暴露 `glow_health.db` 这类内部路径）；第⑤点“不可滚动”也不准确（已包 SingleChildScrollView，仅需复核 2.0× 长文不被 actions 挤压）。降为 P3：属信息架构/文案完善，不是功能缺陷。",
+      "action": "更小落地方案：保留现有弹窗（或顺手抽到 `lib/features/settings/presentation/widgets/privacy_dialog.dart` 便于测试），重排为 3 组，改动集中在 ARB：① 删掉 point4 开头重复的 “Glow never uploads anything to a server.”（只留 point1），point4 专讲系统备份关闭与丢机风险；② 新增 `settingsPrivacyPermissionsTitle` + 3 条 `settingsPrivacyPermCamera`（“Camera: only when you take a photo for a record”）、`settingsPrivacyPermPhotos`（“Photos: picked through Android's system Photo Picker / iOS picker; Glow doesn't request your whole library”）、`settingsPrivacyPermHealthConnect`（“Health Connect (optional): reads weight only, never writes; you can turn it off in Settings”）——注意与 privacy-14 移除 READ_MEDIA_IMAGES 后的真实权限保持一致；③ 新增 `settingsPrivacyExportNote`：“Exported ZIP/Excel files aren't encrypted. Once you share a file it leaves Glow — save or send it only to places you trust.”；④ 可选在末尾加“安装版本 1.0.0 · 生效日期”静态行，不承诺不存在的外部政策链接。17 个 ARB 同步并重新 gen-l10n。",
+      "effort": "M",
+      "risk": "17 语言长文案翻译工作量大（可用英文先占位但会触发 untranslated）；文案必须与实际权限/行为一致，尤其不要在移除 READ_MEDIA_IMAGES 前写“不申请媒体权限”。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-14",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "android/app/src/main/AndroidManifest.xml:15 声明 `<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\" />`，而 11-14 行注释误称“Android 13+ 的系统照片选择器需要”。实际 image_picker_android 0.8.13+25 在 API 36+（或 useAndroidPhotoPicker=true）走 `PickVisualMedia`（系统 Photo Picker，无需权限），API 33-35 默认走 `ACTION_GET_CONTENT`（同样无需该权限），插件源码从不请求 READ_MEDIA_*；应用也从未调用 requestPermissions。",
+      "reason": "aapt2 dump badging 确认 release APK 申请 CAMERA/READ_MEDIA_IMAGES/health.READ_WEIGHT；merged manifest 只有 READ_MEDIA_IMAGES；设备 dumpsys requested permissions 另出现 READ_MEDIA_VISUAL_USER_SELECTED（Android 14+ 随 READ_MEDIA_IMAGES 由系统派生），两者 granted 均 false。核实“产品承诺”部分：用户可见文案（settingsPrivacyPoint2 等）并未承诺“不申请存储权限”，该说法只出现在 Manifest 自身注释与 docs 里，所以这不是产品文案矛盾，而是“未使用权限的过度声明 + 注释错误”；且它没有在运行时被请求/授权，实际风险低，降为 P3。",
+      "action": "删除 AndroidManifest.xml:15 的 `<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\" />`，并把 11-14 行注释改为：“相册：image_picker 在 Android 13+ 走系统 Photo Picker（PickVisualMedia），旧版走 ACTION_GET_CONTENT；系统只对用户选中的单张 URI 授权，不需要任何媒体/存储权限。”重建后用 `aapt2 dump badging` 与 `dumpsys package com.glow.app` 确认 READ_MEDIA_IMAGES 与 READ_MEDIA_VISUAL_USER_SELECTED 都消失；在 API 33-35 设备/模拟器各测一次“Library 选图”回归（设备当前 API 36 走 PickVisualMedia 无法覆盖 33-35 分支）。不要在 Privacy 页列权限清单时写出未删除的权限。",
+      "effort": "S",
+      "risk": "低；若未来想强制 API 33-35 也走 Photo Picker，可在 main 里设 `ImagePickerAndroid.useAndroidPhotoPicker = true`（非必需）；移除后需回归相册选图，确保不影响其它插件（file_picker 用自己的 GET_CONTENT query，不依赖该权限）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-15",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/features/settings/presentation/pages/settings_page.dart:1592-1625 `_showImportResultDialog()` 只渲染 `result.message`（`exportImportedCount(totalRecords)`，export_service.dart:1307）与各类型计数；`ImportDetails.exportTime` 字段虽存在（export_service.dart:1513），但 `importFromZipBytes` 构造 ImportDetails 时（1308-1316）没有传 exportTime（只有无调用方的 validateBackupFile 在 1477 传了），也从未统计“新增 vs 覆盖”（批量 `ConflictAlgorithm.replace` 不返回插入/替换区分）。",
+      "reason": "源码与截图 15_import_valid_result.png（“Import complete / Imported 4 records”+ 分类计数，无备份时间/覆盖说明）一致。维持 P3：信息完整度问题，不影响正确性。",
+      "action": "① export_service.dart:1308 ImportDetails 增加 `exportTime: exportData['exportTime']`（Excel 分支保持 null）；② settings_page.dart `_showImportResultDialog` 在 message 下方当 `details.exportTime != null` 时显示一行 `l10n.settingsImportBackupFrom(formattedDate)`（用 AppDateUtils/DateFormat 本地化，新增 ARB `settingsImportBackupFrom`）；③ 可选覆盖计数：在 importFromZipBytes 的 db.transaction 之前查询 weight/sleep/water 的已有日期集合，与导入记录 date 求交集得到 replacedCount，餐/运动按 id 冲突统计，传入 ImportDetails 并显示 “added X, replaced Y”（新增 ARB `settingsImportAddedReplaced`）；不做也能先满足“显示备份来源”。",
+      "effort": "S",
+      "risk": "低；交集统计只影响展示数字，勿改变 ConflictAlgorithm.replace 的写入行为；exportTime 可能缺失/格式异常需 tryParse 兜底。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-16",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/l10n/app_en.arb:866/877 `exportBackupFileName = \"{username}_health-backup_{timestamp}.zip\"`、`exportSpreadsheetFileName = \"{username}_health-records_{timestamp}.xlsx\"`；export_service.dart:861-875（及 Excel 侧 ~1000-1003）把 `DateTime.now().millisecondsSinceEpoch` 当 timestamp、把 `PreferencesService.getUsername()` 清洗后拼进文件名。",
+      "reason": "截图 04 见 `Healthy_Friend_health-backup_1797482409007.zip`，截图 09 同类；代码确认。维持 P3：文件名可读性与潜在昵称外泄，影响小。",
+      "action": "改 ARB（17 个）与两处调用：`exportBackupFileName` 改为 `Glow-backup-{datetime}.zip`、`exportSpreadsheetFileName` 改为 `Glow-records-{datetime}.xlsx`，去掉 `username` placeholder，`datetime` 由调用方用 `intl` 的 `DateFormat('yyyy-MM-dd-HHmm')`（或 AppDateUtils）生成，如 `Glow-backup-2026-12-17-1450.zip`；export_service.dart:861-875 与 ~1000 去掉 safeUser 计算（可保留 ShareImageService.sanitizeFilenamePart 供分享图用），用户名仍保留在备份内 data.json 的 preferences 中以便恢复。",
+      "effort": "S",
+      "risk": "低；改 ARB 函数签名会触发 17 个 generated l10n 文件重建；全仓/测试未检索到依赖旧文件名格式的断言（test/ 无 health-backup 引用）。",
+      "verified_by": "multiple"
+    },
+    {
+      "id": "privacy-17",
+      "verdict": "confirmed",
+      "severity": "P3",
+      "root_cause": "lib/features/settings/presentation/pages/settings_page.dart:1817-1880 `_showClearDataDialog()` 第一次确认框正文含 `settingsClearWarning`（app_en.arb:665 \"...Consider exporting a backup first.\"），但 actions 只有 Cancel / Continue 两个按钮，没有导出入口。",
+      "reason": "截图 17_clear_all_first_confirm.png 实见红色警告与 Cancel/Continue 两个按钮，源码 1861-1880 actions 一致。维持 P3：只是引导断链，用户仍可取消后回 Data 区导出。",
+      "action": "在第一次确认框（settings_page.dart:1861-1878 actions 或 content 底部）加一个 `TextButton`/`TextButton.icon`（l10n 新 key `settingsClearExportFirst`，en “Export backup first”，zh “先导出备份”），onPressed 时 `Navigator.pop(context, false)` 再调用 `_showExportFormatDialog()`；可选把 Continue 按钮保持入口不变。与 privacy-01 的导出弹窗配合（有“保存到本机”后体验更完整）。",
+      "effort": "S",
+      "risk": "低；大字号下三按钮可能挤占一行，建议放 content 底部而非 actions；新增 ARB key 需同步 17 语言。",
+      "verified_by": "multiple"
+    }
+  ],
+  "duplicates": [
+    {
+      "ids": ["privacy-05", "privacy-11"],
+      "keep": "privacy-05",
+      "reason": "同一根因：settings_page.dart `_importData(skipConfirm: true)`（1440 行）让“从旧手机导入→Restore from a backup”跳过确认，而“Import data”入口有确认；改法一致（统一走确认/预览 + 澄清两入口文案）。"
+    },
+    {
+      "ids": ["privacy-09", "busy-03"],
+      "keep": "busy-03",
+      "reason": "跨角色重复：同为首点 Snap to log 直接弹系统相机权限框、缺少请求前说明，busy-03 的建议已包含“首次点之前加半屏说明再触发系统弹窗”；privacy-09 补充的隐私向措辞（只拍照不录像、照片只存私有目录）并入 busy-03 的修复文案即可。"
+    },
+    {
+      "ids": ["privacy-10", "newbie-17"],
+      "keep": "newbie-17",
+      "reason": "跨角色重复：同属“从旧手机导入”说明文案块（settingsImportFromOldPhoneSub / TileSub）的密集与表达问题，newbie-17 建议精简该段；privacy-10 的英文习语歧义应在同一次 ARB 改写里修掉。"
+    }
+  ],
+  "notes": "1) 跨条目共用根因（建议合并修）：(a) privacy-01 + privacy-02 都在 ExportService.exportAndShare（export_service.dart:1046-1066）与 exportToZip 的 markBackedUp（900）——一次把“保存到本机/SharePlus.instance.share()+ShareResult + 仅成功才 markBackedUp + 设置页显示上次备份”做完最省事；share_plus 12.0.2 已把 Share.shareXFiles 标 @Deprecated。(b) privacy-03 + privacy-12 共用 settings_page.dart `_clearAllData()`（1962）+ `_turnOffHealthSync()`（192）+ 新增 HealthSyncService.revokeReadAccess()（health 13.3.1 原生支持 revokeAllPermissions），一次实现两处撤销。(c) privacy-05 + privacy-11 + privacy-10 共用 `_importData` skipConfirm 与 settingsImportFromOldPhone* 文案；另 ExportService.validateBackupFile()（export_service.dart:1404-1500）目前全仓无调用方，可直接改造成预览确认的数据来源（注意不要做成选两次文件）。(d) privacy-07（无效）+ privacy-08 都在 `_mapIsolateError`（export_service.dart:1117-1133）与 _decodeZipInIsolate/_parseExcelInIsolate 的错误分级：修 08 时顺手把“空 data 的 glow_app ZIP 被当成功导入 0 条”这个真问题也堵上（设备实测 glow_like_empty.zip 显示“导入成功 0 条”而非报告说的 data.json is missing；证据截图 14 本身没有 Snackbar）。(e) privacy-04 + privacy-13 共用 Privacy 页/导出弹窗文案（settingsPrivacyPoint1-4、新增 unencrypted 提示），17 个 ARB 一次改完。(f) privacy-06 + privacy-03 都在 DatabaseService.clearAllData()（database_service.dart:245）：加 VACUUM 与“清空后保留设置说明/可选重置”可同 PR。2) 设备与构建核对：设备已装 APK 的 md5 与本地 build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 一致（0c03b9a5…）；app 源码 mtime 早于 APK，无 newer 文件。aapt2 badging 只列 CAMERA/READ_MEDIA_IMAGES/health.READ_WEIGHT，但 dumpsys requested permissions 多出 READ_MEDIA_VISUAL_USER_SELECTED（Android 14+ 随 READ_MEDIA_IMAGES 派生），移除 READ_MEDIA_IMAGES 后应对两者都消失做验证（privacy-14）。设备当前运行时授权：CAMERA=true，READ_MEDIA_IMAGES=false，health.READ_WEIGHT=false。3) 不可行/需注意：Android 不允许 App 撤销自身 CAMERA 运行时权限（privacy-03 只能文案告知 + 用已有 AppSystemChannel.openAppSettings() 跳系统设置）；archive 3.6.1 不支持 Zip 加密（privacy-04 不要承诺 AES，只加文案）；privacy-13 的“完整隐私政策链接”没有宿主 URL 且 App 无 INTERNET，建议做 App 内静态说明页而非外链。4) privacy-12 第③点（授权后即显示 Last synced 易误解）偏弱：用户主动同步后已有 Snackbar settingsHealthSyncNothingNew/Done(N)，该副标题只是最近成功读取时间，可只做副标题措辞优化。5) 部分重叠但未判 duplicate：privacy-03 与 privacy-12 同含“清空后 HC 授权未收回”，但 privacy-12 还覆盖 Turn off/Privacy 页，建议都以 privacy-12 的 revoke 方案为落点；privacy-04 与 privacy-13 同含“未加密提示缺失”，以 privacy-13 为文案落点、privacy-04 的导出弹窗提示单独加。6) 测试影响：test/export_import_test.dart 用的是本地 ExportDataHelper 模拟结构、不断言 ARB 文案/文件名/markBackedUp/clearAllData 行为，上述改动预期不破坏现有测试；但 exportBackupFileName/exportSpreadsheetFileName 改签名需重跑 gen-l10n 并更新 17 个 ARB。7) 本次未读取/未改动 android/key.properties；只在设备上推送并随后删除了 /sdcard/Download 下的两个测试 zip，设备锁已释放（review_privacy）。"
+}

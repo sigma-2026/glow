@@ -5,6 +5,7 @@ import 'package:glow_app/data/models/weight_record.dart';
 import 'package:glow_app/data/repositories/weight_repository.dart';
 import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
 import 'package:glow_app/core/services/widget_bridge.dart';
+import 'package:glow_app/core/utils/date_utils.dart';
 
 /// 体重仓库 Provider
 final weightRepositoryProvider = Provider<WeightRepository>((ref) {
@@ -93,10 +94,12 @@ class WeightNotifier extends StateNotifier<AsyncValue<List<WeightRecord>>> {
     _loadRecords();
   }
 
-  Future<void> _loadRecords() async {
+  Future<void> _loadRecords({bool silent = false}) async {
     try {
       if (_disposed) return;
-      state = const AsyncValue.loading();
+      if (!silent && !state.hasValue) {
+        state = const AsyncValue.loading();
+      }
       final records = await _repository.getAllRecords();
       if (_disposed) return;
       state = AsyncValue.data(records);
@@ -109,7 +112,7 @@ class WeightNotifier extends StateNotifier<AsyncValue<List<WeightRecord>>> {
   /// 刷新数据
   Future<void> refresh() async {
     if (_disposed) return;
-    await _loadRecords();
+    await _loadRecords(silent: true);
     if (_disposed) return;
     // 同时刷新相关 provider
     _ref.invalidate(todayWeightProvider);
@@ -139,15 +142,51 @@ class WeightNotifier extends StateNotifier<AsyncValue<List<WeightRecord>>> {
     }
   }
 
+  /// 恢复今日体重到指定历史快照（用于首页内联记录撤销，保留原 source 与时间戳）
+  Future<void> restoreToday(WeightRecord? previous) async {
+    await restoreDate(AppDateUtils.today, previous);
+  }
+
+  /// 把 [date] 的体重记录恢复到写入前的快照（null = 那天原本没有记录）。
+  ///
+  /// 日期是 UNIQUE 的：先删掉该日现有行再按快照原样写回，避免覆盖已有行时
+  /// 撞唯一约束，也让「撤销首次记录」等价于删除。
+  Future<void> restoreDate(String date, WeightRecord? previous) async {
+    final current = await _repository.getRecordByDate(date);
+    if (current != null) {
+      await _repository.deleteRecord(current.id);
+    }
+    if (previous != null) {
+      await _repository.restoreRecord(previous);
+    }
+    await refresh();
+  }
+
+  /// 恢复被删除的体重记录（含解除同步忽略标记，用于历史列表删除撤销）
+  Future<void> restoreRecord(WeightRecord record) async {
+    await _repository.restoreRecord(record);
+    if (record.isSynced) {
+      await PreferencesService.instance.init();
+      final ignored = PreferencesService.instance.getHealthSyncIgnoredDates();
+      if (ignored.contains(record.date)) {
+        final next = ignored.where((d) => d != record.date).toList();
+        await PreferencesService.instance.setRaw(
+          PreferencesService.keyHealthSyncIgnoredDates,
+          next.join(','),
+        );
+      }
+    }
+    await refresh();
+  }
+
   /// 删除体重记录
   ///
   /// 删的是同步记录时要记住这一天，否则下次同步会把它导回来 ——
   /// 用户刚删的记录自己长回来，看起来就是删除坏了。
   Future<void> deleteWeight(String id) async {
     try {
-      // 先取出这条记录，确认它是不是同步来的、属于哪一天
-      final records = await _repository.getAllRecords();
-      final target = records.where((r) => r.id == id).firstOrNull;
+      // 直接按 id 查询单条记录，避免拉全表
+      final target = await _repository.getRecordById(id);
 
       await _repository.deleteRecord(id);
       if (target != null && target.isSynced) {
@@ -202,9 +241,18 @@ class WeightNotifier extends StateNotifier<AsyncValue<List<WeightRecord>>> {
   /// 后台自动同步时弹授权是骚扰，而且系统也不允许重复弹。
   Future<HealthSyncResult?> enableAndSyncFromHealth() async {
     final service = _ref.read(healthSyncServiceProvider);
+    final preCheck = await service.checkAvailability();
+    if (preCheck != HealthSyncAvailability.notAuthorized &&
+        preCheck != HealthSyncAvailability.ready) {
+      return HealthSyncResult(
+        importedCount: 0,
+        sampleCount: 0,
+        availability: preCheck,
+      );
+    }
     final granted = await service.requestReadAccess();
     if (!granted) {
-      return HealthSyncResult(
+      return const HealthSyncResult(
         importedCount: 0,
         sampleCount: 0,
         availability: HealthSyncAvailability.notAuthorized,
@@ -238,6 +286,3 @@ final weightNotifierProvider = StateNotifierProvider<WeightNotifier, AsyncValue<
   final repository = ref.watch(weightRepositoryProvider);
   return WeightNotifier(repository, ref);
 });
-
-/// 选中日期 Provider（用于日历选择）
-final selectedDateProvider = StateProvider<DateTime>((ref) => DateTime.now());

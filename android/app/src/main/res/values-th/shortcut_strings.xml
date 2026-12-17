@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">ถ่ายภาพอาหาร</string>
+    <string name="shortcut_snap_meal_long">ถ่ายรูปมื้ออาหาร</string>
+    <string name="shortcut_quick_record_short">บันทึกด่วน</string>
+    <string name="shortcut_quick_record_long">เปิดหน้าต่างบันทึกด่วน</string>
+</resources>

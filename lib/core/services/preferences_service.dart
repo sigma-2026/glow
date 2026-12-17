@@ -1,10 +1,12 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/services/database_service.dart';
+import 'package:glow_app/core/utils/number_format.dart';
+import 'package:glow_app/core/utils/weight_unit.dart';
+import 'package:glow_app/features/fasting/models/fasting_config.dart';
 import 'package:glow_app/features/garden/models/garden_state.dart';
-import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm, Database;
 
 /// 用户偏好设置服务
 /// 持久化存储用户配置
@@ -16,6 +18,7 @@ class PreferencesService {
   // 内存缓存
   final Map<String, String> _cache = {};
   bool _initialized = false;
+  Future<void>? _initFuture;
   
   // 配置键
   static const String keyThemeMode = 'theme_mode';
@@ -58,6 +61,19 @@ class PreferencesService {
   /// 用户是否明确处理过备份提醒（「知道了」/「暂不提醒」）。
   /// 处理过就永久不再提醒 —— 这正好是用户说的「别再提」。
   static const String keyBackupNudgeDismissed = 'backup_nudge_dismissed';
+
+  /// 启动应用时直接进入极速拍照页（可选设置，默认关闭）
+  static const String keyLaunchToCamera = 'launch_to_camera';
+
+  /// 轻断食开关、窗口时间与近 60 天完成记录（JSON 字符串）
+  static const String keyFastingState = 'fasting_state';
+
+  /// 是否已向用户说明「相机只用于拍餐食/运动照片」（只弹一次）。
+  /// 系统授权弹窗出现前先解释用途，用户拒绝后更容易再给一次机会。
+  static const String keyCameraRationaleShown = 'camera_rationale_shown';
+
+  /// 体重展示/输入单位（'kg' | 'lb'）
+  static const String keyWeightUnit = 'weight_unit';
   
   // 默认用户名（仅保留常量供历史调用点引用；实际取当前语言的值，
   // 见 getUsername / AppLocales.current.defaultUsername）
@@ -67,30 +83,40 @@ class PreferencesService {
   static const double defaultSleepTargetHour = 0.0; // 默认 0 点（午夜）
   static const double defaultWaterTargetLiters = 1.0; // 默认 1L
   
-  /// 初始化服务
+  /// 初始化服务（并发安全、幂等）
   Future<void> init() async {
     if (_initialized) return;
-    
+    _initFuture ??= _doInit();
+    try {
+      await _initFuture;
+    } finally {
+      if (!_initialized) _initFuture = null;
+    }
+  }
+
+  Future<void> _doInit() async {
     if (!kIsWeb) {
       await _loadFromDatabase();
     }
     _initialized = true;
   }
-  
+
+  Future<void> _ensureTableExists(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS user_preferences (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   /// 从数据库加载设置
   Future<void> _loadFromDatabase() async {
     try {
       final db = await DatabaseService.instance.database;
-      
-      // 确保表存在
-      await db.execute('''
-        CREATE TABLE IF NOT EXISTS user_preferences (
-          key TEXT PRIMARY KEY,
-          value TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )
-      ''');
-      
+      await _ensureTableExists(db);
+
       // 加载所有设置
       final rows = await db.query('user_preferences');
       for (final row in rows) {
@@ -112,25 +138,67 @@ class PreferencesService {
     await _loadFromDatabase();
   }
 
-  /// 保存设置
+  /// 保存设置（有可用数据库时仅在落库成功后更新缓存；Web 或无 DB 的单测环境写入内存缓存）
   Future<void> _save(String key, String value) async {
-_cache[key] = value;
-    
-    if (!kIsWeb) {
-      try {
-        final db = await DatabaseService.instance.database;
-        await db.insert(
-          'user_preferences',
-          {
-            'key': key,
-            'value': value,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      } catch (e) {
-        // 忽略保存错误
+    if (kIsWeb) {
+      _cache[key] = value;
+      return;
+    }
+    final Database db;
+    try {
+      db = await DatabaseService.instance.database;
+    } catch (_) {
+      // 无数据库引擎环境（如未初始化 sqflite 的纯单测）退回内存缓存
+      _cache[key] = value;
+      return;
+    }
+    try {
+      await _ensureTableExists(db);
+      await db.insert(
+        'user_preferences',
+        {
+          'key': key,
+          'value': value,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      _cache[key] = value;
+    } catch (e) {
+      // 忽略保存错误，避免内存与磁盘不一致
+    }
+  }
+
+  Future<void> _deleteKeys(List<String> keys) async {
+    if (keys.isEmpty) return;
+    if (kIsWeb) {
+      for (final k in keys) {
+        _cache.remove(k);
       }
+      return;
+    }
+    final Database db;
+    try {
+      db = await DatabaseService.instance.database;
+    } catch (_) {
+      for (final k in keys) {
+        _cache.remove(k);
+      }
+      return;
+    }
+    try {
+      await _ensureTableExists(db);
+      final placeholders = List.filled(keys.length, '?').join(', ');
+      await db.delete(
+        'user_preferences',
+        where: 'key IN ($placeholders)',
+        whereArgs: keys,
+      );
+      for (final k in keys) {
+        _cache.remove(k);
+      }
+    } catch (e) {
+      // 忽略删除错误
     }
   }
   
@@ -210,12 +278,7 @@ _cache[key] = value;
   /// 设置应用语言；传 null 表示跟随系统
   Future<void> setAppLocale(Locale? locale) async {
     if (locale == null) {
-      _cache.remove(keyAppLocale);
-      if (!kIsWeb) {
-        final db = await DatabaseService.instance.database;
-        await db.delete('user_preferences',
-            where: 'key = ?', whereArgs: [keyAppLocale]);
-      }
+      await _deleteKeys([keyAppLocale]);
       return;
     }
     final code = locale.scriptCode == null
@@ -237,18 +300,16 @@ _cache[key] = value;
     return _get(keyUsername) ?? AppLocales.current.defaultUsername;
   }
 
+  /// 用户是否显式设置过自己的名字（而不是在用按语言取的默认名）
+  bool hasCustomUsername() => _get(keyUsername) != null;
+
   /// 设置用户名
   Future<void> setUsername(String username) async {
     final trimmed = username.trim();
     if (trimmed.isEmpty) {
       // 清空 = 恢复「当前语言的默认名」：直接删 key，
       // 让 getUsername 重新按语言取默认值。
-      _cache.remove(keyUsername);
-      if (!kIsWeb) {
-        final db = await DatabaseService.instance.database;
-        await db.delete('user_preferences',
-            where: 'key = ?', whereArgs: [keyUsername]);
-      }
+      await _deleteKeys([keyUsername]);
     } else {
       await _save(keyUsername, trimmed);
     }
@@ -277,28 +338,16 @@ _cache[key] = value;
   /// 设置体重目标
   Future<void> setWeightGoal(double? target, DateTime? deadline) async {
     if (target == null) {
-      _cache.remove(keyWeightGoal);
-      _cache.remove(keyWeightGoalDeadline);
-      
-      if (!kIsWeb) {
-        final db = await DatabaseService.instance.database;
-        await db.delete('user_preferences', where: 'key IN (?, ?)', 
-            whereArgs: [keyWeightGoal, keyWeightGoalDeadline]);
-      }
+      await _deleteKeys([keyWeightGoal, keyWeightGoalDeadline]);
       return;
     }
-    
+
     await _save(keyWeightGoal, target.toString());
     if (deadline != null) {
       await _save(keyWeightGoalDeadline, deadline.toIso8601String());
     } else {
       // 未设置日期时清除旧的截止日期，避免残留
-      _cache.remove(keyWeightGoalDeadline);
-      if (!kIsWeb) {
-        final db = await DatabaseService.instance.database;
-        await db.delete('user_preferences',
-            where: 'key = ?', whereArgs: [keyWeightGoalDeadline]);
-      }
+      await _deleteKeys([keyWeightGoalDeadline]);
     }
   }
   
@@ -378,12 +427,10 @@ _cache[key] = value;
     await _save(keyHealthSyncIgnoredDates, capped.join(','));
   }
 
-  /// 清空「用户删过哪些同步日期」的记录。
-  ///
-  /// 用于「清除所有数据」：整个数据都被清掉了，这些日期不该再有
-  /// 特殊含义；同时清掉可以避免 200 条上限把后续真正需要的日期挤掉。
+  /// 清空「用户删过哪些同步日期」的记录与上次同步时间。
   Future<void> clearHealthSyncIgnoredDates() async {
     await _save(keyHealthSyncIgnoredDates, '');
+    await _deleteKeys([keyHealthSyncLastAt]);
   }
 
   // ================== 窗台香草园 ==================
@@ -439,6 +486,73 @@ _cache[key] = value;
   Future<void> resetGarden() async {
     await _save(keyGardenState, GardenState.empty.encode());
   }
+
+  /// 启动时是否直接进入内置拍照页（默认关闭）
+  bool getLaunchToCamera() => _get(keyLaunchToCamera) == 'true';
+
+  /// 设置「启动即进拍照」开关
+  Future<void> setLaunchToCamera(bool enabled) async {
+    await _save(keyLaunchToCamera, enabled ? 'true' : 'false');
+  }
+
+  /// 是否已经弹过相机用途说明
+  bool isCameraRationaleShown() => _get(keyCameraRationaleShown) == '1';
+
+  /// 标记相机用途说明已展示
+  Future<void> markCameraRationaleShown() =>
+      _save(keyCameraRationaleShown, '1');
+
+  // ================== 轻断食 ==================
+
+  /// 读取轻断食配置（默认关闭，20:00 → 次日 12:00）
+  FastingConfig getFastingConfig() {
+    return FastingConfig.decode(_get(keyFastingState));
+  }
+
+  /// 写入轻断食配置
+  Future<void> setFastingConfig(FastingConfig config) async {
+    await _save(keyFastingState, config.encode());
+  }
+
+  /// 清空轻断食记录与开关（「清除所有数据」时调用）
+  Future<void> resetFasting() async {
+    await _save(keyFastingState, FastingConfig.defaults.encode());
+  }
+
+  // ================== 体重单位 ==================
+
+  /// 读取体重单位（默认 kg）
+  WeightUnit getWeightUnit() => WeightUnit.fromStorage(_get(keyWeightUnit));
+
+  /// 设置体重单位
+  Future<void> setWeightUnit(WeightUnit unit) =>
+      _save(keyWeightUnit, unit.storageKey);
+
+  /// 把用户的个性化设置恢复为默认值（「清除所有数据」时用户可勾选）。
+  ///
+  /// 记录和照片由调用方清；这里只动设置类键。健康同步开关不在此列：
+  /// 调用方在清数据时已经把它关掉，这里顺带清掉它的附属状态。
+  Future<void> resetSettingsToDefaults() async {
+    await _deleteKeys(const [
+      keyThemeMode,
+      keyAppLocale,
+      keyUsername,
+      keyWeightGoal,
+      keyWeightGoalDeadline,
+      keySleepTargetHour,
+      keyWaterTargetLiters,
+      keyHealthSyncEnabled,
+      keyHealthSyncLastAt,
+      keyHealthSyncIgnoredDates,
+      keyGardenState,
+      keyLaunchToCamera,
+      keyFastingState,
+      keyWeightUnit,
+      keyLastBackupAt,
+      keyBackupNudgeDismissed,
+      keyCameraRationaleShown,
+    ]);
+  }
 }
 
 /// 体重目标
@@ -462,10 +576,10 @@ class WeightGoal {
     return target.difference(today).inDays;
   }
   
-  /// 目标是否已过期
+  /// 目标是否已过期（按日历日判定，截止日当天仍未过期）
   bool get isExpired {
-    if (deadline == null) return false;
-    return DateTime.now().isAfter(deadline!);
+    final rem = daysRemaining;
+    return rem != null && rem < 0;
   }
 }
 
@@ -479,35 +593,30 @@ class HabitSettings {
     required this.waterTargetLiters,
   });
   
-  /// 格式化睡眠目标显示（如 22:30）
-  ///
-  /// 时间用 24 小时制。00:0x 这类时间在自然语言里是「次日凌晨」，
-  /// 单写「0:30 前睡觉」容易被误读成当晚 0 点前，需要点明。
+  /// 格式化睡眠目标显示（如 22:30前睡觉）
   String get sleepTargetDisplay {
     final hour = sleepTargetHour.floor();
     final hasHalfHour = (sleepTargetHour - hour) >= 0.5;
     final minute = hasHalfHour ? '30' : '00';
     final time = '${hour.toString().padLeft(2, '0')}:$minute';
-    if (hour == 0) {
-      return '${AppLocales.current.settingsBeforeTime(time)} '
-          '(${AppLocales.current.settingsAfterMidnight})';
+    if (hour == 0 && !hasHalfHour) {
+      return AppLocales.current.settingsBeforeMidnight;
     }
-    return time;
+    return AppLocales.current.settingsBeforeTime(ltrNumber(time));
   }
 
   /// 简化的睡眠目标显示
   String get sleepTargetShortDisplay {
     final hour = sleepTargetHour.floor();
     final hasHalfHour = (sleepTargetHour - hour) >= 0.5;
-    final time = hasHalfHour ? '$hour:30' : '$hour:00';
-    return AppLocales.current.settingsBeforeTime(time);
+    final time = hasHalfHour
+        ? '${hour.toString().padLeft(2, '0')}:30'
+        : '${hour.toString().padLeft(2, '0')}:00';
+    return AppLocales.current.settingsBeforeTime(ltrNumber(time));
   }
-  
+
   /// 格式化饮水目标显示
   String get waterTargetDisplay {
-    if (waterTargetLiters == waterTargetLiters.roundToDouble()) {
-      return '${waterTargetLiters.toInt()}L';
-    }
-    return '${waterTargetLiters}L';
+    return AppLocales.current.waterLiters(AppNumberFormat.compact(waterTargetLiters));
   }
 }

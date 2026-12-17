@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_snap_meal_short">Фото еды</string>
+    <string name="shortcut_snap_meal_long">Сфотографировать приём пищи</string>
+    <string name="shortcut_quick_record_short">Быстрая запись</string>
+    <string name="shortcut_quick_record_long">Открыть быструю запись</string>
+</resources>

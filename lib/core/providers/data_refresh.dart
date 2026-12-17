@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/core/l10n/app_locales.dart';
+import 'package:glow_app/core/providers/habit_targets_provider.dart';
 import 'package:glow_app/core/services/widget_bridge.dart';
 import 'package:glow_app/core/theme/app_theme.dart';
 import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
 import 'package:glow_app/features/exercise/providers/exercise_provider.dart';
+import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/garden/providers/garden_provider.dart';
 import 'package:glow_app/features/meal/providers/meal_provider.dart';
 import 'package:glow_app/features/sleep/providers/sleep_provider.dart';
@@ -72,9 +74,12 @@ Future<void> refreshAllModules(WidgetRef ref) async {
   ref.invalidate(todayExerciseRecordsProvider);
   ref.invalidate(exercisesByDateProvider);
 
-  // 花园：garden_state 存在 user_preferences 里，导入会覆盖它；
-  // GardenNotifier 在构造时读一次设置，不重建就还挂着导入前的植物。
+  // 花园与轻断食：存在 user_preferences 里，导入/清库会覆盖它们；
+  // Notifier 在构造时读一次设置，不重建就还挂着旧状态。
   ref.invalidate(gardenNotifierProvider);
+  ref.invalidate(fastingNotifierProvider);
+  ref.invalidate(habitTargetsProvider);
+  ref.invalidate(weightUnitProvider);
 
   // 主题与语言：同理，导入可能带来新的 theme_mode / app_locale。
   // 这两个 Notifier 也只在构造时读设置，必须一起重建。

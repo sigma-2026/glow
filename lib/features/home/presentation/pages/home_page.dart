@@ -6,11 +6,17 @@ import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/core/animations/animation_config.dart';
 import 'package:glow_app/core/services/date_change_service.dart';
+import 'package:glow_app/core/services/launch_action_service.dart';
+import 'package:glow_app/core/services/preferences_service.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
+import 'package:glow_app/features/fasting/presentation/widgets/fasting_home_card.dart';
 import 'package:glow_app/features/home/presentation/widgets/backup_nudge_card.dart';
 import 'package:glow_app/features/home/presentation/widgets/today_records_summary.dart';
 import 'package:glow_app/features/home/presentation/widgets/weight_overview_card.dart';
 import 'package:glow_app/features/home/presentation/widgets/data_stats_card.dart';
+import 'package:glow_app/features/quick_record/presentation/fast_camera_page.dart';
 import 'package:glow_app/features/quick_record/presentation/glow_record_sheet.dart';
+import 'package:glow_app/features/quick_record/presentation/quick_capture_helper.dart';
 import 'package:glow_app/data/models/exercise_record.dart';
 import 'package:glow_app/data/models/meal_record.dart';
 import 'package:glow_app/features/weight/providers/weight_provider.dart';
@@ -30,15 +36,10 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage>
     with SingleTickerProviderStateMixin {
   late AnimationController _entranceController;
+  bool _handlingLaunchAction = false;
 
-  /// 页面是否正在向下滚动。
-  /// FAB 是悬浮的，滚动中必然压住经过的内容，
-  /// 所以滚动时把它收小并降低存在感，停止滚动后恢复。
-  bool _isScrolling = false;
-  
   // 入场动画
   late Animation<double> _headerFade;
-  late Animation<Offset> _headerSlide;
   late Animation<double> _dateHeaderFade;
   late Animation<double> _weightCardFade;
   late Animation<Offset> _weightCardSlide;
@@ -56,16 +57,59 @@ class _HomePageState extends ConsumerState<HomePage>
   late Animation<double> _btn3Scale;
   late Animation<double> _btn4Fade;
   late Animation<double> _btn4Scale;
-  
-  // FAB 动画（预创建）
-  late Animation<double> _fabFade;
-  late Animation<double> _fabScale;
+
+  /// 单次冷启动只自动触发一次「启动即进拍照」，避免从二级页返回首页时重复弹出
+  static bool _autoLaunchedCamera = false;
 
   @override
   void initState() {
     super.initState();
     _setupAnimations();
     _entranceController.forward();
+    LaunchActionService.instance.setActionListener(_handleLaunchAction);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLaunchToCamera());
+  }
+
+  Future<void> _maybeLaunchToCamera() async {
+    if (_autoLaunchedCamera || !mounted) return;
+    final initialAction = await LaunchActionService.instance.consumeInitialAction();
+    if (!mounted) return;
+    if (initialAction != null) {
+      _autoLaunchedCamera = true;
+      await _handleLaunchAction(initialAction);
+      return;
+    }
+    await PreferencesService.instance.init();
+    if (!mounted || _autoLaunchedCamera) return;
+    if (PreferencesService.instance.getLaunchToCamera()) {
+      _autoLaunchedCamera = true;
+      await launchFastCaptureAndSave(
+        context,
+        ref,
+        initialMode: FastCameraMode.meal,
+      );
+    }
+  }
+
+  Future<void> _handleLaunchAction(String action) async {
+    if (!mounted || _handlingLaunchAction) return;
+    _handlingLaunchAction = true;
+    try {
+      // 热启动通过桌面快捷方式进入时，先收起顶层二级页或弹窗，避免叠推重复相机/面板
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      if (!mounted) return;
+      if (action == LaunchActionService.actionSnapMeal) {
+        await launchFastCaptureAndSave(
+          context,
+          ref,
+          initialMode: FastCameraMode.meal,
+        );
+      } else if (action == LaunchActionService.actionQuickRecord) {
+        await showGlowRecordSheet(context);
+      }
+    } finally {
+      _handlingLaunchAction = false;
+    }
   }
 
   void _setupAnimations() {
@@ -82,15 +126,6 @@ class _HomePageState extends ConsumerState<HomePage>
       CurvedAnimation(
         parent: _entranceController,
         curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
-      ),
-    );
-    _headerSlide = Tween<Offset>(
-      begin: const Offset(0, -0.1),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.0, 0.55, curve: AnimationConfig.emphasizedCurve),
       ),
     );
 
@@ -162,20 +197,6 @@ class _HomePageState extends ConsumerState<HomePage>
     _btn3Scale = _createButtonScale(0.2);
     _btn4Fade = _createButtonFade(0.25);
     _btn4Scale = _createButtonScale(0.25);
-    
-    // FAB 动画（预创建）
-    _fabFade = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.34, 1.0, curve: Curves.easeOut),
-      ),
-    );
-    _fabScale = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.34, 1.0, curve: AnimationConfig.springCurve),
-      ),
-    );
   }
   
   Animation<double> _createButtonFade(double delay) {
@@ -198,6 +219,7 @@ class _HomePageState extends ConsumerState<HomePage>
 
   @override
   void dispose() {
+    LaunchActionService.instance.setActionListener(null);
     _entranceController.dispose();
     super.dispose();
   }
@@ -238,6 +260,7 @@ class _HomePageState extends ConsumerState<HomePage>
                   slide: _summaryCardSlide,
                   child: const TodayRecordsSummary(),
                 ),
+                const FastingHomeCard(),
                 const SizedBox(height: 14),
 
                 // 体重概览卡片：趋势与目标，退到第二位
@@ -288,17 +311,18 @@ class _HomePageState extends ConsumerState<HomePage>
         child: const FlexibleSpaceBar(),
       ),
       actions: [
-        // 图表按钮
+        // 图表按钮：柱状图图标比抽象的「洞察」曲线更容易和「统计图表」对上
         _buildAnimatedActionButton(
-          icon: Icons.insights_outlined,
+          icon: Icons.show_chart_rounded,
           tooltip: context.l10n.homeTooltipCharts,
           onPressed: () => Navigator.pushNamed(context, AppRouter.charts),
           fadeAnim: _btn1Fade,
           scaleAnim: _btn1Scale,
         ),
-        // 数据总览按钮
+        // 数据总览按钮：日历月视图图标，和页面里的月历呼应；
+        // 原 list_alt 更像「待办清单」，测试用户会误认
         _buildAnimatedActionButton(
-          icon: Icons.list_alt_outlined,
+          icon: Icons.calendar_month_outlined,
           tooltip: context.l10n.homeTooltipOverview,
           onPressed: () => Navigator.pushNamed(context, AppRouter.dataOverview),
           fadeAnim: _btn2Fade,
@@ -346,8 +370,6 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Widget _buildAnimatedDateHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    
     // 监听日期变化事件，确保日期显示实时更新
     ref.watch(dateChangeEventProvider);
     final now = DateTime.now();
@@ -368,6 +390,18 @@ class _HomePageState extends ConsumerState<HomePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 品牌 + 定位一句话：新用户第一屏就知道这是什么、数据在哪
+          Text(
+            context.l10n.homeBrandLine,
+            style: TextStyle(
+              fontFamily: GlowFonts.body,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.3,
+              color: context.glowColors.coralText,
+            ),
+          ),
+          const SizedBox(height: 4),
           Text(
             _greetingFor(now),
             style: TextStyle(
@@ -494,72 +528,106 @@ class _HomePageState extends ConsumerState<HomePage>
       ),
       // 最小高度而不是固定高度：大字号下文字换行后按钮要能长高，
       // 固定 62 会把第二行裁掉。
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 62),
-        child: GestureDetector(
-          // 主路径：拍照即记录。点开面板后默认就是饮食拍照，
-          // 因为「拍照就能记录」是这个产品的核心。
-          onTap: () => showGlowRecordSheet(context),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: GlowDecorations.coralGradient,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: GlowDecorations.coralGlow(),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.photo_camera_outlined,
-                    size: 24, color: Colors.white),
-                const SizedBox(width: 10),
-                // 文字列必须能收缩：固定高度的按钮 + 不可收缩的
-                // Column，在系统字号放大到 2× 时副标题下半截会被
-                // 裁掉（docs/audit-2026-11-29 B-2）。
-                // Flexible 让文字按可用宽度换行，按钮高度随之增长。
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 58),
+              child: GlowPressable(
+                // 读屏只念主标题，不把副标题粘成一长串；节点同时暴露点击动作
+                semanticLabel: context.l10n.homeQuickRecordTitle,
+                // 真正的一键直达内置极速相机，拍完即记完，不再多弹一层确认窗
+                onTap: () => launchFastCaptureAndSave(
+                  context,
+                  ref,
+                  initialMode: FastCameraMode.meal,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: GlowDecorations.coralGradient,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: GlowDecorations.coralGlow(),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        context.l10n.homeQuickRecordTitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                          height: 1.15,
-                        ),
-                      ),
-                      Text(
-                        context.l10n.homeQuickRecordSubtitle,
-                        // 3 行：2.5× 字号下英文该句需要 3 行才完整
-                        //（'...logged in 2 seconds' 会断在 'in 2'）。
-                        // 用空行换空间，而不是把句子截断。
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: GlowFonts.body,
-                          fontSize: 11,
-                          // 珊瑚底上 0.82 的白会发灰，
-                          // 提到 0.92 才能看清又不抢主标题。
-                          color: Colors.white.withValues(alpha: 0.92),
-                          height: 1.3,
+                      const Icon(Icons.photo_camera_outlined,
+                          size: 24, color: Colors.white),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.l10n.homeQuickRecordTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                                height: 1.15,
+                              ),
+                            ),
+                            Text(
+                              context.l10n.homeQuickRecordSubtitle,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: GlowFonts.body,
+                                fontSize: 11,
+                                color: Colors.white.withValues(alpha: 0.92),
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+          const SizedBox(width: 10),
+          // 辅助入口：补录历史日期、相册、文字或连续补全多项
+          Tooltip(
+            message: context.l10n.homeMoreRecord,
+            child: GlowPressable(
+              semanticLabel: context.l10n.homeMoreRecord,
+              onTap: () => showGlowRecordSheet(
+                context,
+                initialType: _firstUnrecordedType(),
+                stayOpenForNext: true,
+              ),
+              child: Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: context.glowColors.sunken,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: context.glowColors.hairline),
+                ),
+                child: Icon(
+                  Icons.add_rounded,
+                  size: 24,
+                  color: context.glowColors.inkOnWarm,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  /// 今天第一个尚未记录的类型；全部记完时回到体重。
+  /// 今天第一个尚未记录的类型；全部记完（或数据未就绪）时回到饮食。
   /// 用首页已加载的 provider 同步判断，不产生额外查询。
   ///
   /// 注意：数据仍在加载（value 为 null）时不能当成「未记录」，
@@ -599,6 +667,8 @@ class _HomePageState extends ConsumerState<HomePage>
     for (final type in GlowRecordType.values) {
       if (states[type] == false) return type;
     }
-    return GlowRecordType.weight;
+    // 全部已记、或冷启动数据都还没就绪时落回饮食：
+    // 拍照记一餐是最高频动作，落回体重会让人以为面板「总是先让你称重」。
+    return GlowRecordType.meal;
   }
 }
