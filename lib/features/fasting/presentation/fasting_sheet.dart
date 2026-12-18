@@ -45,14 +45,46 @@ class FastingSheet extends ConsumerStatefulWidget {
 class _FastingSheetState extends ConsumerState<FastingSheet>
     with WidgetsBindingObserver {
   Timer? _ticker;
+  Timer? _toastTimer;
   DateTime _now = DateTime.now();
   String? _inlineError;
+  String? _toastMessage;
+  FutureOr<void> Function()? _toastOnUndo;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _syncTicker(ref.read(fastingNotifierProvider).enabled);
+  }
+
+  void _showInlineUndoToast({
+    required String message,
+    required FutureOr<void> Function() onUndo,
+  }) {
+    _toastTimer?.cancel();
+    setState(() {
+      _toastMessage = message;
+      _toastOnUndo = onUndo;
+    });
+    _toastTimer = Timer(kUndoSnackBarDuration, () {
+      if (mounted) {
+        setState(() {
+          _toastMessage = null;
+          _toastOnUndo = null;
+        });
+      }
+    });
+  }
+
+  void _dismissToast() {
+    _toastTimer?.cancel();
+    if (_toastMessage != null && mounted) {
+      setState(() {
+        _toastMessage = null;
+        _toastOnUndo = null;
+      });
+    }
   }
 
   void _syncTicker(bool enabled) {
@@ -85,6 +117,7 @@ class _FastingSheetState extends ConsumerState<FastingSheet>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _toastTimer?.cancel();
     super.dispose();
   }
 
@@ -247,6 +280,65 @@ class _FastingSheetState extends ConsumerState<FastingSheet>
                 ],
               ),
             ),
+
+            if (_toastMessage != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  GlowSpace.page,
+                  0,
+                  GlowSpace.page,
+                  10,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                  decoration: BoxDecoration(
+                    color: isDark ? c.sunken : GlowColors.ink,
+                    borderRadius: BorderRadius.circular(14),
+                    border: isDark ? Border.all(color: c.hairline) : null,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _toastMessage!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? c.ink : Colors.white,
+                          ),
+                        ),
+                      ),
+                      if (_toastOnUndo != null)
+                        TextButton(
+                          onPressed: () async {
+                            HapticFeedback.selectionClick();
+                            final undo = _toastOnUndo;
+                            _dismissToast();
+                            if (undo != null) {
+                              await undo();
+                              if (mounted) {
+                                setState(() => _now = DateTime.now());
+                              }
+                            }
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: isDark
+                                ? c.coralText
+                                : GlowColors.coralSoft,
+                            minimumSize: const Size(48, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          child: Text(
+                            l10n.commonUndo,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
 
             Flexible(
               child: SingleChildScrollView(
@@ -523,8 +615,7 @@ class _FastingSheetState extends ConsumerState<FastingSheet>
                 if (!context.mounted || !mounted) return;
                 // 与首页卡片相同：立刻用当前时刻重算，不等 30 秒 ticker。
                 setState(() => _now = DateTime.now());
-                showUndoSnackBar(
-                  context,
+                _showInlineUndoToast(
                   message: isFasting
                       ? (counted
                           ? l10n.fastingEndedToast
@@ -584,8 +675,7 @@ class _FastingSheetState extends ConsumerState<FastingSheet>
                   }
                   if (!context.mounted || !mounted) return;
                   setState(() => _now = DateTime.now());
-                  showUndoSnackBar(
-                    context,
+                  _showInlineUndoToast(
                     message: l10n.fastingStartedToast,
                     onUndo: () => notifier.restoreConfig(previous),
                   );
@@ -630,8 +720,7 @@ class _FastingSheetState extends ConsumerState<FastingSheet>
                   await notifier.resetToSchedule();
                   if (!context.mounted || !mounted) return;
                   setState(() => _now = DateTime.now());
-                  showUndoSnackBar(
-                    context,
+                  _showInlineUndoToast(
                     message: l10n.fastingResetSchedule,
                     onUndo: () => notifier.restoreConfig(previous),
                   );

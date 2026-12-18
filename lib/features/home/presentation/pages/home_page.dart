@@ -279,9 +279,8 @@ class _HomePageState extends ConsumerState<HomePage>
                 // 安静地排在最后，不弹窗、不催、不会再来第二次。
                 const BackupNudgeCard(),
 
-                // 底部留白：快速记录是固定底部条，
-                // 最后一张卡必须留够高度才不会被它压住。
-                const SizedBox(height: 96),
+                // 底部留白：bottomNavigationBar 不遮挡正文，保留轻盈呼吸间距即可。
+                const SizedBox(height: 24),
               ]),
             ),
           ),
@@ -373,14 +372,17 @@ class _HomePageState extends ConsumerState<HomePage>
     // 监听日期变化事件，确保日期显示实时更新
     ref.watch(dateChangeEventProvider);
     final now = DateTime.now();
-    
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final dirSign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
+
     return AnimatedBuilder(
       animation: _dateHeaderFade,
       builder: (context, child) {
+        if (reduceMotion) return child!;
         return Opacity(
           opacity: _dateHeaderFade.value,
           child: Transform.translate(
-            offset: Offset(30 * (1 - _dateHeaderFade.value), 0),
+            offset: Offset(dirSign * 30 * (1 - _dateHeaderFade.value), 0),
             child: child,
           ),
         );
@@ -473,6 +475,7 @@ class _HomePageState extends ConsumerState<HomePage>
     required Animation<Offset> slide,
     required Widget child,
   }) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: fade,
@@ -491,6 +494,7 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Widget _buildAnimatedStatsCard() {
+    if (MediaQuery.disableAnimationsOf(context)) return const DataStatsCard();
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _statsCardFade,
@@ -664,7 +668,14 @@ class _HomePageState extends ConsumerState<HomePage>
           ? water.valueOrNull != null
           : null,
     };
-    for (final type in GlowRecordType.values) {
+    const visualOrder = [
+      GlowRecordType.weight,
+      GlowRecordType.meal,
+      GlowRecordType.exercise,
+      GlowRecordType.sleep,
+      GlowRecordType.water,
+    ];
+    for (final type in visualOrder) {
       if (states[type] == false) return type;
     }
     // 全部已记、或冷启动数据都还没就绪时落回饮食：

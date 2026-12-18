@@ -25,8 +25,22 @@ class WaterPage extends ConsumerStatefulWidget {
 }
 
 class _WaterPageState extends ConsumerState<WaterPage> {
-  static const Color _waterSelectedColor = Color(0xFF7A6B3E);
   bool _saving = false;
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final init = widget.initialDate;
+    if (init != null) {
+      final normalized = DateTime(init.year, init.month, init.day);
+      _selectedDate = normalized.isAfter(today) ? today : normalized;
+    } else {
+      _selectedDate = today;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,9 +51,12 @@ class _WaterPageState extends ConsumerState<WaterPage> {
 
     final rawToday = ref.watch(waterNotifierProvider).valueOrNull;
     final todayStr = AppDateUtils.today;
-    final todayWater =
-        rawToday != null && rawToday.date == todayStr ? rawToday : null;
     final allWater = ref.watch(allWaterRecordsProvider).valueOrNull ?? const [];
+    final selectedDateStr = AppDateUtils.dateToString(_selectedDate);
+    final isSelectedToday = selectedDateStr == todayStr;
+    final selectedWater = isSelectedToday
+        ? (rawToday != null && rawToday.date == todayStr ? rawToday : null)
+        : allWater.where((r) => r.date == selectedDateStr).firstOrNull;
     final targets = ref.watch(habitTargetsProvider).valueOrNull ??
         (sleepHour: 0.0, waterLiters: 1.0);
     final targetLabel =
@@ -57,28 +74,44 @@ class _WaterPageState extends ConsumerState<WaterPage> {
         .where((r) => r.isEnoughWater && r.date.compareTo(cutoff) >= 0)
         .length;
 
-    Future<void> selectToday(bool value) async {
+    Future<void> selectForDate(bool value) async {
       if (_saving) return;
       _saving = true;
       try {
-        final previous = todayWater;
+        final previous = selectedWater;
         final notifier = ref.read(waterNotifierProvider.notifier);
+        final repo = ref.read(waterRepositoryProvider);
         if (previous != null && previous.isEnoughWater == value) {
-          await notifier.restoreToday(null);
+          if (isSelectedToday) {
+            await notifier.restoreToday(null);
+          } else {
+            await notifier.deleteWater(previous.id);
+          }
           if (!context.mounted) return;
           showUndoSnackBar(
             context,
             message: l10n.commonDeleted,
-            onUndo: () => notifier.restoreToday(previous),
+            onUndo: () => isSelectedToday
+                ? notifier.restoreToday(previous)
+                : notifier.saveWater(selectedDateStr, previous.isEnoughWater),
           );
           return;
         }
-        await notifier.saveWater(todayStr, value);
+        await notifier.saveWater(selectedDateStr, value);
         if (!context.mounted) return;
         showUndoSnackBar(
           context,
           message: l10n.recordWaterSaved,
-          onUndo: () => notifier.restoreToday(previous),
+          onUndo: () async {
+            if (isSelectedToday) {
+              await notifier.restoreToday(previous);
+            } else if (previous == null) {
+              final created = await repo.getRecordByDate(selectedDateStr);
+              if (created != null) { await notifier.deleteWater(created.id); }
+            } else {
+              await notifier.saveWater(selectedDateStr, previous.isEnoughWater);
+            }
+          },
         );
       } catch (e) {
         if (!context.mounted) return;
@@ -120,7 +153,7 @@ class _WaterPageState extends ConsumerState<WaterPage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        AppDateUtils.formatFullDate(now),
+                        AppDateUtils.formatFullDate(_selectedDate),
                         style: gt.caption,
                       ),
                     ],
@@ -176,11 +209,11 @@ class _WaterPageState extends ConsumerState<WaterPage> {
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          todayWater?.isEnoughWater == true
+                          selectedWater?.isEnoughWater == true
                               ? Icons.check_circle_rounded
                               : Icons.water_drop_outlined,
-                          color: todayWater?.isEnoughWater == true
-                              ? GlowColors.success
+                          color: selectedWater?.isEnoughWater == true
+                              ? c.yesSelected
                               : GlowColors.water,
                         ),
                       ),
@@ -203,9 +236,9 @@ class _WaterPageState extends ConsumerState<WaterPage> {
                         child: _WaterChoiceCard(
                           label: l10n.commonYes,
                           icon: Icons.check_rounded,
-                          selected: todayWater?.isEnoughWater == true,
-                          selectedColor: _waterSelectedColor,
-                          onTap: () => selectToday(true),
+                          selected: selectedWater?.isEnoughWater == true,
+                          selectedColor: c.yesSelected,
+                          onTap: () => selectForDate(true),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -214,9 +247,9 @@ class _WaterPageState extends ConsumerState<WaterPage> {
                           label: l10n.commonNo,
                           icon: Icons.close_rounded,
                           selected:
-                              todayWater != null && !todayWater.isEnoughWater,
+                              selectedWater != null && !selectedWater.isEnoughWater,
                           selectedColor: GlowColors.coralText,
-                          onTap: () => selectToday(false),
+                          onTap: () => selectForDate(false),
                         ),
                       ),
                     ],
@@ -229,7 +262,8 @@ class _WaterPageState extends ConsumerState<WaterPage> {
             HabitHistoryGrid(
               title: l10n.waterHistory30Days(achievedCount),
               statusByDate: statusByDate,
-              achievedColor: _waterSelectedColor,
+              achievedColor: c.yesSelected,
+              selectedDateStr: selectedDateStr,
               onTapDate: (dateStr) async {
                 if (_saving) return;
                 _saving = true;

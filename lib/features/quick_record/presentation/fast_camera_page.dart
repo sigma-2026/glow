@@ -140,6 +140,9 @@ class _FastCameraPageState extends State<FastCameraPage>
   double _zoom = 1.0;
   double _scaleStartZoom = 1.0;
   double _singleDragDy = 0.0;
+  double _dragOffsetY = 0.0;
+  bool _showZoomBadge = false;
+  Timer? _zoomBadgeTimer;
 
   late FastCameraMode _mode;
   late MealType _mealType;
@@ -173,8 +176,6 @@ class _FastCameraPageState extends State<FastCameraPage>
     await prefs.init();
     if (!mounted) return;
     if (!prefs.isCameraRationaleShown()) {
-      await prefs.markCameraRationaleShown();
-      if (!mounted) return;
       final proceed = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -195,10 +196,12 @@ class _FastCameraPageState extends State<FastCameraPage>
         ),
       );
       if (!mounted) return;
-      if (proceed == false) {
+      if (proceed != true) {
         Navigator.of(context).maybePop();
         return;
       }
+      await prefs.markCameraRationaleShown();
+      if (!mounted) return;
     }
     await _initCamera();
   }
@@ -207,6 +210,7 @@ class _FastCameraPageState extends State<FastCameraPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _focusRingTimer?.cancel();
+    _zoomBadgeTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -380,7 +384,14 @@ class _FastCameraPageState extends State<FastCameraPage>
     try {
       await controller.setZoomLevel(clamped);
       if (mounted) {
-        setState(() => _zoom = clamped);
+        _zoomBadgeTimer?.cancel();
+        setState(() {
+          _zoom = clamped;
+          _showZoomBadge = true;
+        });
+        _zoomBadgeTimer = Timer(const Duration(milliseconds: 900), () {
+          if (mounted) setState(() => _showZoomBadge = false);
+        });
       }
     } catch (_) {}
   }
@@ -613,30 +624,74 @@ class _FastCameraPageState extends State<FastCameraPage>
           },
           onScaleUpdate: (details) {
             if (details.pointerCount >= 2 && _maxZoom > _minZoom) {
+              if (_dragOffsetY != 0) setState(() => _dragOffsetY = 0.0);
               _setZoom(_scaleStartZoom * details.scale);
             } else if (details.pointerCount == 1) {
               _singleDragDy += details.focalPointDelta.dy;
+              final nextOffset = _singleDragDy.clamp(0.0, 120.0);
+              if ((nextOffset - _dragOffsetY).abs() >= 1.5) {
+                setState(() => _dragOffsetY = nextOffset);
+              }
             }
           },
           onScaleEnd: (details) {
             final vy = details.velocity.pixelsPerSecond.dy;
-            if ((_singleDragDy > 110 || vy > 550) && !_capturing) {
-              Navigator.of(context).maybePop();
-            }
+            final shouldPop = (_singleDragDy > 110 || vy > 550) && !_capturing;
             _singleDragDy = 0.0;
+            if (shouldPop) {
+              Navigator.of(context).maybePop();
+            } else if (_dragOffsetY != 0) {
+              setState(() => _dragOffsetY = 0.0);
+            }
           },
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 铺满屏幕的沉浸取景预览（消除上下黑边）
-              FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: previewW,
-                  height: previewH,
-                  child: CameraPreview(controller),
+              // 铺满屏幕的沉浸取景预览（下滑关闭时带轻柔跟手位移）
+              AnimatedContainer(
+                duration: _dragOffsetY == 0
+                    ? const Duration(milliseconds: 180)
+                    : Duration.zero,
+                curve: Curves.easeOutCubic,
+                transform: Matrix4.translationValues(0, _dragOffsetY * 0.35, 0),
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: previewW,
+                    height: previewH,
+                    child: CameraPreview(controller),
+                  ),
                 ),
               ),
+              if (_showZoomBadge)
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 68,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          '${_zoom.toStringAsFixed(1)}×',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (_focusRingOffset != null)
                 Positioned(
                   left: _focusRingOffset!.dx - 28,
@@ -805,14 +860,33 @@ class _FastCameraPageState extends State<FastCameraPage>
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Row(
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              _RoundTranslucentButton(
-                icon: Icons.close_rounded,
-                semanticLabel: l10n.recordCloseSheet,
-                onTap: () => Navigator.of(context).maybePop(),
+              Row(
+                children: [
+                  _RoundTranslucentButton(
+                    icon: Icons.close_rounded,
+                    semanticLabel: l10n.recordCloseSheet,
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                  const Spacer(),
+                  if (_flashSupported && !_unavailable) ...[
+                    _RoundTranslucentButton(
+                      icon: flashIcon,
+                      semanticLabel: l10n.cameraFlash,
+                      onTap: _cycleFlash,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  if (_cameras.length > 1 && !_unavailable)
+                    _RoundTranslucentButton(
+                      icon: Icons.cameraswitch_outlined,
+                      semanticLabel: l10n.cameraFlip,
+                      onTap: _flipCamera,
+                    ),
+                ],
               ),
-              const Spacer(),
               if (AppDateUtils.dateToString(_date) != AppDateUtils.today)
                 Container(
                   padding:
@@ -832,21 +906,6 @@ class _FastCameraPageState extends State<FastCameraPage>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-              const Spacer(),
-              if (_flashSupported && !_unavailable) ...[
-                _RoundTranslucentButton(
-                  icon: flashIcon,
-                  semanticLabel: l10n.cameraFlash,
-                  onTap: _cycleFlash,
-                ),
-                const SizedBox(width: 10),
-              ],
-              if (_cameras.length > 1 && !_unavailable)
-                _RoundTranslucentButton(
-                  icon: Icons.cameraswitch_outlined,
-                  semanticLabel: l10n.cameraFlip,
-                  onTap: _flipCamera,
                 ),
             ],
           ),
@@ -1031,6 +1090,8 @@ class _FastCameraPageState extends State<FastCameraPage>
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
             padding: EdgeInsets.symmetric(
               vertical: largeText ? 10 : 8,
               horizontal: largeText ? 12 : 4,
@@ -1041,17 +1102,34 @@ class _FastCameraPageState extends State<FastCameraPage>
                   : Colors.white.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              type.label,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight:
-                    _mealType == type ? FontWeight.w600 : FontWeight.w500,
-                color: Colors.white,
-              ),
-            ),
+            child: largeText
+                ? Text(
+                    type.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: _mealType == type
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: Colors.white,
+                    ),
+                  )
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      type.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: _mealType == type
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
           ),
         ),
       );

@@ -57,6 +57,16 @@ enum _Range {
 class _WeightPageState extends ConsumerState<WeightPage> {
   _Range _range = _Range.month;
   bool _showAllHistory = false;
+  String? _highlightedDateStr;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialDate != null) {
+      _highlightedDateStr = AppDateUtils.dateToString(widget.initialDate!);
+      _showAllHistory = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +97,7 @@ class _WeightPageState extends ConsumerState<WeightPage> {
           onTap: () => showGlowRecordSheet(
             context,
             initialType: GlowRecordType.weight,
+            initialDate: widget.initialDate,
           ),
         ),
       ),
@@ -646,6 +657,7 @@ class _WeightPageState extends ConsumerState<WeightPage> {
     final gt = context.glowText;
     final dt = AppDateUtils.stringToDate(r.date);
     final isToday = r.date == AppDateUtils.today;
+    final isHighlighted = _highlightedDateStr != null && r.date == _highlightedDateStr;
 
     return GlowPressable(
       onTap: () => showGlowRecordSheet(
@@ -660,8 +672,11 @@ class _WeightPageState extends ConsumerState<WeightPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: gc.surface,
+          color: isHighlighted ? gc.coralSoft : gc.surface,
           borderRadius: BorderRadius.circular(GlowRadius.md),
+          border: isHighlighted
+              ? Border.all(color: GlowColors.coral.withValues(alpha: 0.6), width: 1.5)
+              : null,
         ),
         child: Row(
           children: [

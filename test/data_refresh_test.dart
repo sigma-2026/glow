@@ -28,8 +28,7 @@ void main() {
     'water': 'lib/features/water/providers/water_provider.dart',
     'meal': 'lib/features/meal/providers/meal_provider.dart',
     'exercise': 'lib/features/exercise/providers/exercise_provider.dart',
-    'data_overview':
-        'lib/features/data_overview/providers/data_overview_provider.dart',
+    'daily_summary': 'lib/core/providers/daily_summary_provider.dart',
   };
 
   late String refreshSource;

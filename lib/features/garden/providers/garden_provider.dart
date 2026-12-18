@@ -5,7 +5,7 @@ import 'package:glow_app/core/services/preferences_service.dart';
 import 'package:glow_app/core/services/widget_bridge.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/data/models/daily_summary.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/features/garden/logic/plant_growth.dart';
 import 'package:glow_app/features/garden/models/garden_state.dart';
 import 'package:glow_app/features/garden/models/plant_species.dart';

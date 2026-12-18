@@ -82,6 +82,7 @@ class _GlowBackButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: c.surface,
           shape: BoxShape.circle,
+          border: Border.all(color: c.hairline),
         ),
         child: Icon(
           Icons.arrow_back_rounded,

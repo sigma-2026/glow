@@ -661,8 +661,9 @@ class ShareCard extends StatelessWidget {
         : 0;
 
     final rows = <_ProgressRow>[
-      _ProgressRow(context.l10n.moduleWeight, Icons.monitor_weight_outlined,
-          GlowColors.weight, summaries.where((s) => s.hasWeight).length),
+      if (!hideWeight)
+        _ProgressRow(context.l10n.moduleWeight, Icons.monitor_weight_outlined,
+            GlowColors.weight, summaries.where((s) => s.hasWeight).length),
       _ProgressRow(context.l10n.chartsSleepEarly, Icons.bedtime_outlined,
           GlowColors.sleep, summaries.where((s) => s.isSleepAchieved == true).length),
       _ProgressRow(context.l10n.moduleWater, Icons.water_drop_outlined,

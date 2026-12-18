@@ -171,18 +171,50 @@ class _ExercisePageState extends ConsumerState<ExercisePage> {
                             setState(() => _checkingIn = true);
                             HapticFeedback.mediumImpact();
                             try {
-                              final created = await ref
-                                  .read(exerciseNotifierProvider.notifier)
+                              final notifier = ref
+                                  .read(exerciseNotifierProvider.notifier);
+                              final messenger = ScaffoldMessenger.of(context);
+                              final l10n = context.l10n;
+                              final created = await notifier
                                   .addExerciseCheckIn(date: dateStr);
                               if (!context.mounted) return;
-                              showUndoSnackBar(
-                                context,
-                                message: context.l10n.homeLoggedItem(
-                                  context.l10n.moduleExercise,
+                              showUndoSnackBarWithMessenger(
+                                messenger,
+                                l10n: l10n,
+                                message: l10n.homeLoggedItem(
+                                  l10n.moduleExercise,
                                 ),
-                                onUndo: () => ref
-                                    .read(exerciseNotifierProvider.notifier)
-                                    .deleteExercise(created.id),
+                                onUndo: () =>
+                                    notifier.deleteExercise(created.id),
+                                extraActionLabel: l10n.cameraAddNote,
+                                onExtraAction: () async {
+                                  final dialogContext =
+                                      glowNavigatorKey.currentContext;
+                                  if (dialogContext == null ||
+                                      !dialogContext.mounted) {
+                                    return;
+                                  }
+                                  final result = await showExerciseNoteDialog(
+                                    dialogContext,
+                                  );
+                                  if (result == null) return;
+                                  try {
+                                    await notifier.updateExerciseNote(
+                                      created.id,
+                                      result,
+                                    );
+                                  } catch (e) {
+                                    messenger.hideCurrentSnackBar();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content:
+                                            Text(l10n.commonSaveFailed('$e')),
+                                        behavior: SnackBarBehavior.floating,
+                                        backgroundColor: GlowColors.danger,
+                                      ),
+                                    );
+                                  }
+                                },
                               );
                             } catch (e) {
                               if (!context.mounted) return;
@@ -312,9 +344,9 @@ class _ExercisePageState extends ConsumerState<ExercisePage> {
                 ),
               ),
               
-              // 底部留空
+              // 底部留空（GlowThumbBar 位于 bottomNavigationBar，不遮挡列表）
               const SliverToBoxAdapter(
-                child: SizedBox(height: 100),
+                child: SizedBox(height: 24),
               ),
             ],
           ),
@@ -387,6 +419,7 @@ class _ExercisePageState extends ConsumerState<ExercisePage> {
       return Card(
         margin: const EdgeInsets.only(bottom: 12),
         child: InkWell(
+          onTap: () => _showEditNoteDialog(exercise),
           onLongPress: () => _showRowMenu(context, exercise),
           borderRadius: BorderRadius.circular(GlowRadius.lg),
           child: Padding(
@@ -786,7 +819,7 @@ class _ExercisePageState extends ConsumerState<ExercisePage> {
               );
             },
             child: Text(context.l10n.commonDelete,
-                style: const TextStyle(color: Colors.red)),
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         ],
       ),

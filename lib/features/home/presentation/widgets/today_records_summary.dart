@@ -312,10 +312,9 @@ class _TodayRecordsSummaryState extends ConsumerState<TodayRecordsSummary> {
                     HapticFeedback.mediumImpact();
                     final exerciseNotifier =
                         ref.read(exerciseNotifierProvider.notifier);
+                    final messenger = ScaffoldMessenger.of(context);
                     final saveFuture = exerciseNotifier.addExerciseCheckIn();
                     unawaited(saveFuture.then<void>((_) {}, onError: (Object e) {
-                      if (!context.mounted) return;
-                      final messenger = ScaffoldMessenger.of(context);
                       messenger.hideCurrentSnackBar();
                       messenger.showSnackBar(
                         SnackBar(
@@ -325,14 +324,41 @@ class _TodayRecordsSummaryState extends ConsumerState<TodayRecordsSummary> {
                         ),
                       );
                     }));
-                    showUndoSnackBar(
-                      context,
+                    showUndoSnackBarWithMessenger(
+                      messenger,
+                      l10n: l10n,
                       message: l10n.homeLoggedItem(l10n.moduleExercise),
                       onUndo: () async {
                         try {
                           final created = await saveFuture;
                           await exerciseNotifier.deleteExercise(created.id);
                         } catch (_) {}
+                      },
+                      extraActionLabel: l10n.cameraAddNote,
+                      onExtraAction: () async {
+                        final dialogContext = glowNavigatorKey.currentContext;
+                        if (dialogContext == null || !dialogContext.mounted) {
+                          return;
+                        }
+                        final result =
+                            await showExerciseNoteDialog(dialogContext);
+                        if (result == null) return;
+                        try {
+                          final created = await saveFuture;
+                          await exerciseNotifier.updateExerciseNote(
+                            created.id,
+                            result,
+                          );
+                        } catch (e) {
+                          messenger.hideCurrentSnackBar();
+                          messenger.showSnackBar(
+                            SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              backgroundColor: GlowColors.danger,
+                              content: Text(l10n.commonSaveFailed('$e')),
+                            ),
+                          );
+                        }
                       },
                     );
                   },
@@ -557,7 +583,7 @@ class _TodayRecordsSummaryState extends ConsumerState<TodayRecordsSummary> {
                             ),
                         ],
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: gt.label.copyWith(
                         color: done ? c.inkOnWarm : c.inkSecondary,
@@ -1055,7 +1081,7 @@ class _InlineWeightStepperState extends State<_InlineWeightStepper> {
 
     return Container(
       margin: const EdgeInsets.only(top: 4, bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
         color: c.sunkener,
         borderRadius: BorderRadius.circular(14),
@@ -1130,7 +1156,7 @@ class _InlineWeightStepperState extends State<_InlineWeightStepper> {
               semanticLabel: context.l10n.recordWeightIncreaseBy(coarseLabel),
               label: ltrNumber('+$coarseLabel'),
               onTap: () => _step(coarse)),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           GlowPressable(
             semanticLabel: context.l10n.recordSave,
             haptic: false,
@@ -1173,9 +1199,9 @@ class _StepTextChip extends StatelessWidget {
       haptic: false,
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(10),
@@ -1219,7 +1245,7 @@ class _HoldArrowButton extends StatelessWidget {
         onTapUp: (_) => onEnd(),
         onTapCancel: onEnd,
         child: Container(
-          width: 44,
+          width: 40,
           height: 44,
           decoration: BoxDecoration(
             color: c.surface,

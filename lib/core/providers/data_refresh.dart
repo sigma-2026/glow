@@ -3,7 +3,7 @@ import 'package:glow_app/core/l10n/app_locales.dart';
 import 'package:glow_app/core/providers/habit_targets_provider.dart';
 import 'package:glow_app/core/services/widget_bridge.dart';
 import 'package:glow_app/core/theme/app_theme.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/features/exercise/providers/exercise_provider.dart';
 import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/garden/providers/garden_provider.dart';

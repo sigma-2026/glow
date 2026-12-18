@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/data/models/sleep_record.dart';
 import 'package:glow_app/data/repositories/sleep_repository.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/core/services/widget_bridge.dart';
 
 /// 睡眠仓库 Provider

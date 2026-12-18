@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glow_app/data/models/water_record.dart';
 import 'package:glow_app/data/repositories/water_repository.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/core/services/widget_bridge.dart';
 
 /// 饮水仓库 Provider

@@ -25,6 +25,21 @@ class SleepPage extends ConsumerStatefulWidget {
 
 class _SleepPageState extends ConsumerState<SleepPage> {
   bool _saving = false;
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final init = widget.initialDate;
+    if (init != null) {
+      final normalized = DateTime(init.year, init.month, init.day);
+      _selectedDate = normalized.isAfter(today) ? today : normalized;
+    } else {
+      _selectedDate = today;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +50,12 @@ class _SleepPageState extends ConsumerState<SleepPage> {
 
     final rawToday = ref.watch(sleepNotifierProvider).valueOrNull;
     final todayStr = AppDateUtils.today;
-    final todaySleep =
-        rawToday != null && rawToday.date == todayStr ? rawToday : null;
     final allSleep = ref.watch(allSleepRecordsProvider).valueOrNull ?? const [];
+    final selectedDateStr = AppDateUtils.dateToString(_selectedDate);
+    final isSelectedToday = selectedDateStr == todayStr;
+    final selectedSleep = isSelectedToday
+        ? (rawToday != null && rawToday.date == todayStr ? rawToday : null)
+        : allSleep.where((r) => r.date == selectedDateStr).firstOrNull;
     final targets = ref.watch(habitTargetsProvider).valueOrNull ??
         (sleepHour: 0.0, waterLiters: 1.0);
     final targetLabel = formatSleepTargetTime(targets.sleepHour);
@@ -54,28 +72,44 @@ class _SleepPageState extends ConsumerState<SleepPage> {
         .where((r) => r.isEarlySleep && r.date.compareTo(cutoff) >= 0)
         .length;
 
-    Future<void> selectToday(bool value) async {
+    Future<void> selectForDate(bool value) async {
       if (_saving) return;
       _saving = true;
       try {
-        final previous = todaySleep;
+        final previous = selectedSleep;
         final notifier = ref.read(sleepNotifierProvider.notifier);
+        final repo = ref.read(sleepRepositoryProvider);
         if (previous != null && previous.isEarlySleep == value) {
-          await notifier.restoreToday(null);
+          if (isSelectedToday) {
+            await notifier.restoreToday(null);
+          } else {
+            await notifier.deleteSleep(previous.id);
+          }
           if (!context.mounted) return;
           showUndoSnackBar(
             context,
             message: l10n.commonDeleted,
-            onUndo: () => notifier.restoreToday(previous),
+            onUndo: () => isSelectedToday
+                ? notifier.restoreToday(previous)
+                : notifier.saveSleep(selectedDateStr, previous.isEarlySleep),
           );
           return;
         }
-        await notifier.saveSleep(todayStr, value);
+        await notifier.saveSleep(selectedDateStr, value);
         if (!context.mounted) return;
         showUndoSnackBar(
           context,
           message: l10n.recordSleepSaved,
-          onUndo: () => notifier.restoreToday(previous),
+          onUndo: () async {
+            if (isSelectedToday) {
+              await notifier.restoreToday(previous);
+            } else if (previous == null) {
+              final created = await repo.getRecordByDate(selectedDateStr);
+              if (created != null) { await notifier.deleteSleep(created.id); }
+            } else {
+              await notifier.saveSleep(selectedDateStr, previous.isEarlySleep);
+            }
+          },
         );
       } catch (e) {
         if (!context.mounted) return;
@@ -117,7 +151,7 @@ class _SleepPageState extends ConsumerState<SleepPage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        AppDateUtils.formatFullDate(now),
+                        AppDateUtils.formatFullDate(_selectedDate),
                         style: gt.caption,
                       ),
                     ],
@@ -173,11 +207,11 @@ class _SleepPageState extends ConsumerState<SleepPage> {
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          todaySleep?.isEarlySleep == true
+                          selectedSleep?.isEarlySleep == true
                               ? Icons.check_circle_rounded
                               : Icons.bedtime_outlined,
-                          color: todaySleep?.isEarlySleep == true
-                              ? GlowColors.success
+                          color: selectedSleep?.isEarlySleep == true
+                              ? c.yesSelected
                               : GlowColors.sleep,
                         ),
                       ),
@@ -200,9 +234,9 @@ class _SleepPageState extends ConsumerState<SleepPage> {
                         child: _ChoiceCard(
                           label: l10n.commonYes,
                           icon: Icons.check_rounded,
-                          selected: todaySleep?.isEarlySleep == true,
-                          selectedColor: GlowColors.sleep,
-                          onTap: () => selectToday(true),
+                          selected: selectedSleep?.isEarlySleep == true,
+                          selectedColor: c.yesSelected,
+                          onTap: () => selectForDate(true),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -210,9 +244,9 @@ class _SleepPageState extends ConsumerState<SleepPage> {
                         child: _ChoiceCard(
                           label: l10n.commonNo,
                           icon: Icons.close_rounded,
-                          selected: todaySleep != null && !todaySleep.isEarlySleep,
+                          selected: selectedSleep != null && !selectedSleep.isEarlySleep,
                           selectedColor: GlowColors.coralText,
-                          onTap: () => selectToday(false),
+                          onTap: () => selectForDate(false),
                         ),
                       ),
                     ],
@@ -226,7 +260,8 @@ class _SleepPageState extends ConsumerState<SleepPage> {
             HabitHistoryGrid(
               title: l10n.sleepHistory30Days(achievedCount),
               statusByDate: statusByDate,
-              achievedColor: GlowColors.sleep,
+              achievedColor: c.yesSelected,
+              selectedDateStr: selectedDateStr,
               onTapDate: (dateStr) async {
                 if (_saving) return;
                 _saving = true;

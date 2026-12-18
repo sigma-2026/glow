@@ -201,10 +201,20 @@ class _WeekDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dt = AppDateUtils.stringToDate(date);
+    final weekdayLabel = AppDateUtils.weekdayShortNameByNumber(dt.weekday);
+    final l10n = context.l10n;
+    final statusLabel = isFuture
+        ? l10n.commonNotRecorded
+        : (recorded ? l10n.commonDone : l10n.commonNotRecorded);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
+    return Semantics(
+      label: isToday
+          ? '$weekdayLabel, ${l10n.commonToday}, $statusLabel'
+          : '$weekdayLabel, $statusLabel',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
         Container(
           width: 16,
           height: 16,
@@ -255,6 +265,7 @@ class _WeekDot extends StatelessWidget {
           ),
         ),
       ],
+    ),
     );
   }
 }

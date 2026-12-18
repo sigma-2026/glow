@@ -6,7 +6,7 @@ import 'package:glow_app/core/providers/habit_targets_provider.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
 import 'package:glow_app/core/utils/number_format.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/sleep/providers/sleep_provider.dart';
 import 'package:glow_app/features/water/providers/water_provider.dart';
@@ -783,13 +783,13 @@ class AchievementRateChart extends ConsumerWidget {
 
             const SizedBox(height: 16),
 
-            // 零食控制进度条
+            // 零食控制进度条（与上方饼图同口径：从未记过零食时不显示假 100%）
             snackStats.when(
               data: (stats) {
                 final noDays = (stats['noDays'] ?? 0);
                 final hasDays = (stats['hasDays'] ?? 0);
                 final totalDays = noDays + hasDays;
-                final hasData = (stats['trackedDays'] ?? 0) > 0;
+                final hasData = (stats['trackedDays'] ?? 0) > 0 && hasDays > 0;
                 final rate = totalDays > 0 ? noDays / totalDays : 0.0;
                 return _buildProgressBar(
                   context,
@@ -807,13 +807,13 @@ class AchievementRateChart extends ConsumerWidget {
             
             const SizedBox(height: 16),
             
-            // 饮料控制进度条
+            // 饮料控制进度条（与上方饼图同口径：从未记过饮料时不显示假 100%）
             beverageStats.when(
               data: (stats) {
                 final noDays = (stats['noDays'] ?? 0);
                 final hasDays = (stats['hasDays'] ?? 0);
                 final totalDays = noDays + hasDays;
-                final hasData = (stats['trackedDays'] ?? 0) > 0;
+                final hasData = (stats['trackedDays'] ?? 0) > 0 && hasDays > 0;
                 final rate = totalDays > 0 ? noDays / totalDays : 0.0;
                 return _buildProgressBar(
                   context,

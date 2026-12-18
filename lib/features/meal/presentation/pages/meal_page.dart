@@ -210,9 +210,9 @@ class _MealPageState extends ConsumerState<MealPage> {
                 ),
               ),
               
-              // 底部留空
+              // 底部留空（GlowThumbBar 位于 bottomNavigationBar，不遮挡列表）
               const SliverToBoxAdapter(
-                child: SizedBox(height: 100),
+                child: SizedBox(height: 24),
               ),
             ],
           ),
@@ -290,8 +290,10 @@ class _MealPageState extends ConsumerState<MealPage> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        // 文字快记没有照片，点击不打开图片查看器
-        onTap: !hasPhoto ? null : () => _viewPhoto(context, meal, allMeals),
+        // 文字快记没有照片，点击直接编辑备注；有照片则查看大图
+        onTap: !hasPhoto
+            ? () => _showEditNoteDialog(meal)
+            : () => _viewPhoto(context, meal, allMeals),
         // 改餐别 / 编辑备注 / 删除收进长按与更多菜单
         onLongPress: () => _showRowMenu(context, meal),
         borderRadius: BorderRadius.circular(GlowRadius.lg),
@@ -834,7 +836,7 @@ class _MealPageState extends ConsumerState<MealPage> {
               );
             },
             child: Text(context.l10n.commonDelete,
-                style: const TextStyle(color: Colors.red)),
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         ],
       ),

@@ -126,7 +126,7 @@ Future<void> commitFastCameraOutcome(
         onExtraAction: () async {
           final dialogContext = glowNavigatorKey.currentContext;
           if (dialogContext == null || !dialogContext.mounted) return;
-          final result = await _showExerciseNoteDialog(dialogContext);
+          final result = await showExerciseNoteDialog(dialogContext);
           if (result == null) return;
           try {
             final record = await saveFuture;
@@ -270,7 +270,8 @@ void showUndoSnackBar(
   );
 }
 
-Future<String?> _showExerciseNoteDialog(BuildContext context) async {
+/// 运动备注输入弹窗（供拍照打卡、首页快捷打卡与运动页复用）
+Future<String?> showExerciseNoteDialog(BuildContext context) async {
   final controller = TextEditingController();
   try {
     return await showDialog<String>(
@@ -301,7 +302,7 @@ Future<String?> _showExerciseNoteDialog(BuildContext context) async {
     ),
   );
   } finally {
-    controller.dispose();
+    _disposeControllerAfterDialog(controller);
   }
 }
 
@@ -318,13 +319,19 @@ void showUndoSnackBarWithMessenger(
   final extraLabel = extraActionLabel;
   final extraAction = onExtraAction;
   final hasExtra = extraLabel != null && extraAction != null;
+  final isDark = Theme.of(messenger.context).brightness == Brightness.dark;
   messenger.showSnackBar(
     SnackBar(
       duration: kUndoSnackBarDuration,
       persist: false, // Flutter 3.50: action 非空时默认常驻，必须显式关闭自动消失
       behavior: SnackBarBehavior.floating,
-      backgroundColor: GlowColors.ink,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: isDark ? const Color(0xFF2B2825) : GlowColors.ink,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: isDark
+            ? BorderSide(color: Colors.white.withValues(alpha: 0.14))
+            : BorderSide.none,
+      ),
       content: Row(
         children: [
           if (thumbnailFile != null) ...[
@@ -394,13 +401,19 @@ void showDeleteUndoSnackBar(
   required Future<void> Function() onFinalize,
 }) {
   messenger.hideCurrentSnackBar();
+  final isDark = Theme.of(messenger.context).brightness == Brightness.dark;
   final controller = messenger.showSnackBar(
     SnackBar(
       duration: kUndoSnackBarDuration,
       persist: false, // Flutter 3.50: action 非空时默认常驻，必须显式关闭自动消失
       behavior: SnackBarBehavior.floating,
-      backgroundColor: GlowColors.ink,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: isDark ? const Color(0xFF2B2825) : GlowColors.ink,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: isDark
+            ? BorderSide(color: Colors.white.withValues(alpha: 0.14))
+            : BorderSide.none,
+      ),
       content: Text(
         message,
         maxLines: 2,
@@ -440,13 +453,19 @@ void _showMealCapturedSnackBar({
   final message = endedFast
       ? l10n.homeLoggedMealEndedFast(mealType.label)
       : l10n.homeLoggedMeal(mealType.label);
+  final isDark = Theme.of(messenger.context).brightness == Brightness.dark;
   messenger.showSnackBar(
     SnackBar(
       duration: kUndoSnackBarDuration,
       persist: false, // Flutter 3.50: action 非空时默认常驻，必须显式关闭自动消失
       behavior: SnackBarBehavior.floating,
-      backgroundColor: GlowColors.ink,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: isDark ? const Color(0xFF2B2825) : GlowColors.ink,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: isDark
+            ? BorderSide(color: Colors.white.withValues(alpha: 0.14))
+            : BorderSide.none,
+      ),
       // 不用 SnackBar.action：它被固定在右下角，会把中间的文案挤成一列。
       // 自己排一行：缩略图 | 文案(可折行) | 改餐别 | 撤销。
       content: Builder(
@@ -592,7 +611,7 @@ void _showQuickMealTypePicker(
       return Container(
         padding: EdgeInsets.fromLTRB(
           20,
-          16,
+          10,
           20,
           16 + MediaQuery.paddingOf(sheetCtx).bottom,
         ),
@@ -605,6 +624,17 @@ void _showQuickMealTypePicker(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: c.hairline,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             Text(
               sheetCtx.l10n.mealChooseType,
               style: TextStyle(
@@ -619,35 +649,42 @@ void _showQuickMealTypePicker(
               children: [
                 for (final type in MealType.values)
                   Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        Navigator.of(sheetCtx).pop();
-                        onPick(type);
-                      },
-                      child: Container(
-                        margin: EdgeInsetsDirectional.only(
-                          end: type == MealType.values.last ? 0 : 7,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        decoration: BoxDecoration(
-                          color: type == currentType
-                              ? GlowColors.coralText
-                              : c.sunken,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              type.label,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: type == currentType
-                                    ? Colors.white
-                                    : c.inkOnWarm,
+                    child: Semantics(
+                      button: true,
+                      selected: type == currentType,
+                      label: type.label,
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(sheetCtx).pop();
+                          onPick(type);
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          margin: EdgeInsetsDirectional.only(
+                            end: type == MealType.values.last ? 0 : 7,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          decoration: BoxDecoration(
+                            color: type == currentType
+                                ? GlowColors.coralText
+                                : c.sunken,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                type.label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: type == currentType
+                                      ? Colors.white
+                                      : c.inkOnWarm,
+                                ),
                               ),
                             ),
                           ),
@@ -733,6 +770,10 @@ Future<double?> showWeightNumericInputDialog(
       ),
     );
   } finally {
-    controller.dispose();
+    _disposeControllerAfterDialog(controller);
   }
+}
+
+void _disposeControllerAfterDialog(TextEditingController controller) {
+  Future<void>.delayed(const Duration(milliseconds: 400), controller.dispose);
 }

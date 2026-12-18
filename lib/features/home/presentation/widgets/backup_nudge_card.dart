@@ -7,7 +7,7 @@ import 'package:glow_app/core/services/export_service.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
 import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/utils/date_utils.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 
 /// 数据攒够了却没有备份过时，首页的一次性提醒。
 ///
@@ -152,9 +152,18 @@ class _BackupNudgeCardState extends ConsumerState<BackupNudgeCard> {
       } else if (mounted) {
         setState(() => _exporting = false);
       }
-    } catch (_) {
-      // 失败时保留卡片，用户可以直接再点一次
-      if (mounted) setState(() => _exporting = false);
+    } catch (e) {
+      // 失败时保留卡片并提示原因，用户可以直接再点一次
+      if (mounted) {
+        setState(() => _exporting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.settingsExportSaveFailed),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
     }
   }
 

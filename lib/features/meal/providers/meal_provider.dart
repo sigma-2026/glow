@@ -7,7 +7,7 @@ import 'package:glow_app/core/utils/meal_utils.dart';
 import 'package:glow_app/core/utils/health_tag_utils.dart';
 import 'package:glow_app/data/models/meal_record.dart';
 import 'package:glow_app/data/repositories/meal_repository.dart';
-import 'package:glow_app/features/data_overview/providers/data_overview_provider.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/features/fasting/logic/fasting_calculator.dart';
 import 'package:glow_app/features/fasting/models/fasting_config.dart';
 import 'package:glow_app/features/fasting/providers/fasting_provider.dart';

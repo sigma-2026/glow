@@ -6,8 +6,8 @@ import 'package:glow_app/core/theme/glow_tokens.dart';
 import 'package:glow_app/core/widgets/glow_pressable.dart';
 import 'package:glow_app/core/widgets/glow_thumb_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:glow_app/core/providers/daily_summary_provider.dart';
 import 'package:glow_app/data/models/daily_summary.dart';
-import 'package:glow_app/data/repositories/daily_summary_repository.dart';
 import 'package:glow_app/features/fasting/providers/fasting_provider.dart';
 import 'package:glow_app/features/share/presentation/widgets/share_card.dart';
 import 'package:glow_app/core/services/share_image_service.dart';
@@ -25,7 +25,7 @@ class SharePage extends ConsumerStatefulWidget {
 
 class _SharePageState extends ConsumerState<SharePage> {
   final GlobalKey _cardKey = GlobalKey();
-  final _repository = DailySummaryRepository();
+  get _repository => ref.read(dailySummaryRepositoryProvider);
   
   List<DailySummary> _summaries = [];
   bool _isLoading = true;
@@ -403,6 +403,13 @@ class _SharePageState extends ConsumerState<SharePage> {
                   case 2:
                     await _loadRangeData(30);
                     break;
+                  case 3:
+                    if (_selectedRange != null) {
+                      await _loadCustomRange(_selectedRange!);
+                    } else {
+                      await _loadTodayData();
+                    }
+                    break;
                   default:
                     await _loadTodayData();
                 }
@@ -463,7 +470,7 @@ class _PrivacyChip extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          constraints: const BoxConstraints(minHeight: 36),
+          constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: selected ? c.coralSoft : c.sunken,

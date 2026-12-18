@@ -11,6 +11,7 @@ class HabitHistoryGrid extends StatelessWidget {
   final Map<String, bool> statusByDate; // true=达标, false=未达标, 缺失=未记录
   final Color achievedColor;
   final ValueChanged<String> onTapDate;
+  final String? selectedDateStr;
 
   const HabitHistoryGrid({
     super.key,
@@ -18,6 +19,7 @@ class HabitHistoryGrid extends StatelessWidget {
     required this.statusByDate,
     required this.achievedColor,
     required this.onTapDate,
+    this.selectedDateStr,
   });
 
   @override
@@ -102,6 +104,7 @@ class HabitHistoryGrid extends StatelessWidget {
               final dateStr = AppDateUtils.dateToString(day);
               final status = statusByDate[dateStr];
               final isToday = dateStr == todayStr;
+              final isSelected = selectedDateStr != null && dateStr == selectedDateStr;
               final isFirstOfMonth = day.day == 1;
 
               final Color bg;
@@ -111,19 +114,25 @@ class HabitHistoryGrid extends StatelessWidget {
               if (status == true) {
                 bg = achievedColor;
                 fg = Colors.white;
-                border = null;
+                border = isSelected && !isToday
+                    ? Border.all(color: GlowColors.coral, width: 2)
+                    : null;
                 statusLabel = context.l10n.commonAchieved;
               } else if (status == false) {
                 bg = c.chartNotAchieved.withValues(alpha: 0.14);
                 fg = c.chartNotAchieved;
-                border = null;
+                border = isSelected && !isToday
+                    ? Border.all(color: GlowColors.coral, width: 2)
+                    : null;
                 statusLabel = context.l10n.commonNotAchieved;
               } else {
                 bg = c.sunkener;
-                fg = isToday ? c.coralText : c.inkTertiary;
-                border = isToday
-                    ? Border.all(color: GlowColors.coral, width: 1.5)
-                    : Border.all(color: c.hairline, width: 1);
+                fg = (isSelected || isToday) ? c.coralText : c.inkTertiary;
+                border = isSelected
+                    ? Border.all(color: GlowColors.coral, width: 2)
+                    : isToday
+                        ? Border.all(color: GlowColors.coral, width: 1.5)
+                        : Border.all(color: c.hairline, width: 1);
                 statusLabel = context.l10n.commonNotRecorded;
               }
               final dateLabel = AppDateUtils.formatDisplayDate(day);

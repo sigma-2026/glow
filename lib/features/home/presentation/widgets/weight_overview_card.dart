@@ -10,6 +10,7 @@ import 'package:glow_app/core/animations/animation_config.dart';
 import 'package:glow_app/core/services/preferences_service.dart';
 import 'package:glow_app/core/providers/habit_targets_provider.dart';
 import 'package:glow_app/core/utils/weight_unit.dart';
+import 'package:glow_app/core/widgets/glow_pressable.dart';
 import 'package:glow_app/features/weight/providers/weight_provider.dart';
 import 'package:glow_app/features/quick_record/presentation/glow_record_sheet.dart';
 
@@ -50,7 +51,6 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
 
   void _onTapDown(TapDownDetails details) {
     _pressController.forward();
-    HapticFeedback.lightImpact();
   }
 
   void _onTapUp(TapUpDetails details) {
@@ -62,7 +62,7 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
   }
 
   void _onTap() {
-    HapticFeedback.mediumImpact();
+    HapticFeedback.selectionClick();
     // 点整张卡 = 看趋势（体重页）。
     // 原来点卡直接弹记录面板，导致体重页在整个 App 里没有任何入口；
     // 记录改用体重页右下角的主按钮，或卡片右侧的「+」。
@@ -229,9 +229,10 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
   }
 
   Widget _buildEmptyState(BuildContext context, ThemeData theme) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: AnimationConfig.medium,
+      tween: Tween(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
+      duration: reduceMotion ? Duration.zero : AnimationConfig.medium,
       builder: (context, value, child) {
         return Opacity(
           opacity: value,
@@ -255,10 +256,13 @@ class _WeightOverviewCardState extends ConsumerState<WeightOverviewCard>
             ),
           ),
           const SizedBox(width: 10),
-          GestureDetector(
+          GlowPressable(
+            semanticLabel: context.l10n.weightEmptyCta,
             onTap: _onRecordTap,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: context.glowColors.coralSoft,
                 borderRadius: BorderRadius.circular(12),
@@ -754,9 +758,10 @@ class _MiniWeightTrend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: AnimationConfig.slow,
+      tween: Tween(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
+      duration: reduceMotion ? Duration.zero : AnimationConfig.slow,
       curve: AnimationConfig.standardCurve,
       builder: (context, progress, _) {
         return SizedBox(
