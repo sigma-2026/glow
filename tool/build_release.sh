@@ -17,7 +17,17 @@
 
 set -euo pipefail
 
-FLUTTER="${FLUTTER:-$HOME/development/flutter-sdk-3.50.0/flutter/bin/flutter}"
+# 优先用显式传入的 $FLUTTER，其次 PATH 里的 flutter，最后回退到本地 SDK 路径。
+if [ -z "${FLUTTER:-}" ]; then
+  if command -v flutter >/dev/null 2>&1; then
+    FLUTTER="$(command -v flutter)"
+  elif [ -x "$HOME/development/flutter-sdk-3.50.0/flutter/bin/flutter" ]; then
+    FLUTTER="$HOME/development/flutter-sdk-3.50.0/flutter/bin/flutter"
+  else
+    echo "✗ 找不到 flutter，请把它加入 PATH 或通过 FLUTTER=/path/to/flutter 指定" >&2
+    exit 1
+  fi
+fi
 OUT="build/app/outputs/flutter-apk"
 cd "$(dirname "$0")/.."
 
