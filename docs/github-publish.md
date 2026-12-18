@@ -1,87 +1,66 @@
 # 发布到 GitHub
 
-本文是仓库推送到 GitHub 的操作步骤。**当前 `origin` 仍指向公司 GitLab
-（`git.woa.com:sigmaliu/glow.git`），仓库里没有任何 GitHub 远程。**
+本文记录 Glow 在 GitHub 上公开与发版的步骤。当前 `origin` 已指向 GitHub 仓库（`sigma-2026/glow`）。
 
-## 0. 公开前的检查
+## 0. 公开前检查
 
 ```bash
 # 密钥库与口令从未进过仓库（应输出为空）
-git log --all --name-only --format= | grep -Ei '\.jks|key\.properties|keystore' | sort -u
+git log --all --name-only --format= | grep -Ei '\.jks|key\.properties|keystore|local\.properties' | sort -u
 
-# 提交作者邮箱已全部改为 GitHub noreply（应只有 @users.noreply.github.com）
+# 检查提交作者邮箱（公开前可决定是否改为 GitHub noreply）
 git log --all --format='%ae' | sort -u
 
-# 工作区干净
+# 工作区状态
 git status --short
 ```
 
-- 历史里早期提交过 `android/local.properties`，只含本机 SDK 路径（用户名），
-  不含密钥；如介意可在推送前用 `git filter-repo` 移除。
-- `LICENSE` 是 MIT 协议。
+- `LICENSE` 为 MIT 协议。
+- 公开前可按需审阅 `docs/audit-2026-11-29/`、`docs/e2e-review-2026-12-17.md`、`TEST_REPORT.md`、`release_test_report.md` 是否保留在公开仓库中。
 
-## 1. 在 GitHub 上建空仓库
+## 1. GitHub 仓库设置建议
 
-网页端 **New repository**：
+- **About**：`A calm, offline-first personal health journal built with Flutter (no account, no INTERNET permission)`
+- **Topics**：`flutter` `health` `journal` `local-first` `privacy` `android-widget`
+- **默认分支**：`master`
+- **功能开关**：开启 Issues 与 Releases；Wiki 可关
+- **安全**：在 `Security` → `Advisories` 开启 Private vulnerability reporting（对应 `SECURITY.md`）
 
-- 名字：`glow`
-- 可见性：**Public 或 Private**（LICENSE 已按公开准备）
-- **不要**勾选 “Add a README / .gitignore / license”（本地已有，避免首次推送冲突）
+## 2. 发版方式（二选一）
 
-## 2. 推送（保留公司远程）
+### 方式 A：GitHub Actions 自动签名并发布 APK（推荐）
 
-推荐新增一个叫 `github` 的远程，公司 GitLab 继续叫 `origin`，两边互不影响：
+在仓库 **Settings → Secrets and variables → Actions** 配置以下 4 个 Secret：
 
-```bash
-git remote add github git@github.com:<你的用户名>/glow.git
-git push -u github master
-```
+- `ANDROID_KEYSTORE_BASE64`：`base64 -i android/upload-keystore.jks | tr -d '\n'`
+- `ANDROID_KEYSTORE_PASSWORD`：keystore 密码
+- `ANDROID_KEY_ALIAS`：key alias
+- `ANDROID_KEY_PASSWORD`：key 密码
 
-没配置过 GitHub SSH 的话，先在 GitHub → Settings → SSH and GPG keys 里
-添加本机公钥（`~/.ssh/id_ed25519.pub`；没有就 `ssh-keygen -t ed25519`）。
-
-验证：
+配置完成后，推送版本标签即可自动构建 **分 ABI + universal APK**、生成 `SHA256SUMS.txt` 并发布 Release：
 
 ```bash
-git remote -v               # origin=公司, github=github.com
-git log --oneline -1 github/master
+git tag -a v1.0.1 -m "Glow 1.0.1"
+git push origin v1.0.1
 ```
 
-以后推送：`git push github master`。
+对应工作流：[`.github/workflows/release.yml`](../.github/workflows/release.yml)。
 
-> 也可以反过来：把 `github` 设为 `origin`、公司仓库改名 `upstream`。
-> 两种都行，关键是别把公司地址当默认推送目标。
+### 方式 B：本机离线签名发版
 
-## 3. 仓库设置建议
-
-- **About**：`个人健康记录 App · Flutter · 数据只存本机`
-- **Topics**：`flutter` `health` `journal` `local-first` `privacy`
-- 默认分支：`master`（与本地一致）
-- 公开时建议开启 Issues；Wiki 可关
-
-## 4. 打第一个版本标签
+如果你希望私钥永不进入 CI：
 
 ```bash
-git tag -a v1.0.0 -m "Glow 1.0.0"
-git push github v1.0.0
+./tool/build_release.sh            # 用本机正式证书签名并核对指纹
+./tool/publish_release.sh v1.0.1   # 上传至 GitHub Release（需先 gh auth login）
 ```
 
-## 5. 发版（签名只在你本机）
+## 3. CI 检查
 
-```bash
-./tool/build_release.sh            # 用正式证书签名 + 核对指纹
-./tool/publish_release.sh v1.0.0   # 再次核对证书后上传 GitHub Release
-```
+每次 push / PR 会自动运行 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)：
 
-`publish_release.sh` 依赖 `gh`（GitHub CLI）已登录：`gh auth login`。
-
-**换机器构建的前提**：把 `android/upload-keystore.jks` 与
-`android/key.properties` 从你的安全备份恢复到新机器（两者都不入库）。
-不恢复的话 release 构建会直接失败，这是刻意设计。
-
-## 6. CI
-
-推送后 GitHub 会自动跑 `.github/workflows/ci.yml`（analyze + test +
-无签名 release 编译）。首次可在 Actions 页面手动触发一次确认绿灯。
-
-CI 不需要任何密钥；它产出的 APK 不能分发。
+- 对齐 Flutter `3.50.3`
+- 自动跑 `./tool/i18n/gen.sh`
+- `flutter analyze --no-fatal-infos`（0 error / 0 warning 门禁）
+- `flutter test`（114 项单元与契约测试）
+- 无签名 release 编译验证（`GLOW_CI_SKIP_SIGNING: '1'`）

@@ -1,100 +1,172 @@
-# Glow
+<div align="center">
 
-**把每天过成什么样子，记下来就够了。**
+<img src="docs/hero-banner.png" alt="Glow — Local-first personal health journal" width="100%">
 
-Glow 是一个 Flutter 写的个人健康记录 App。一餐就是一张照片，睡眠和饮水是「是/否」的两个大卡片，体重用两侧箭头调一下。所有记录都在底部半屏完成，拍照是主路径，平均两秒记一条。
+<br><br>
 
-数据只留在手机上：没有账号、没有网络请求、不申请 `INTERNET` 权限。
+**A calm, zero-account health journal where logging takes two seconds.**<br>
+A meal is a photo. Sleep and water are two big Yes/No cards. Weight is a quick tap on the arrows.
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+**MIT License** · **Flutter 3.50** · **17 Languages** · **Zero `INTERNET` Permission** · **[Download APK](#download-android-apk)**
+
+</div>
+
+<br>
+
+## Why Glow?
+
+Most health apps turn daily living into a spreadsheet — scanning barcodes, counting grams, nagging about broken streaks, and uploading your body data to someone else's cloud.
+
+Glow goes the opposite way:
+
+- **2-second logging, thumb-first**: Every action opens in a bottom sheet within easy reach. Photos are the primary path; no calorie math, no bloated forms.
+- **No guilt, no streak anxiety**: Your windowsill herb grows by *cumulative logged days*. Miss a week? Nothing wilts, nothing resets, no coins disappear.
+- **Truly private by architecture**: Glow does **not** request Android's `INTERNET` permission. No accounts, no telemetry, no cloud sync — your records and compressed photos never leave your phone.
+
+## In Action
 
 <p align="center">
-  <img src="docs/home.png" width="300" alt="Glow 首页">
+  <img src="docs/demo.gif" alt="Glow walkthrough animation" width="92%">
 </p>
 
-## 特点
+## Screenshots
 
-- **轻记录**：饮食只记「照片 + 餐别」，不记热量、食物和份量；睡眠与饮水一键即完成。
-- **底部半屏**：所有记录面板从屏幕底部升起，主按钮落在拇指区。
-- **不催促**：窗台香草园按「累计记录天数」生长（不连续、不枯萎、不做货币与签到），首页只回答「今天记了吗」。
-- **数据在本机**：全部落在应用私有目录；Android 与 iOS 的系统自动备份同样关闭（见 [docs/privacy-backup.md](docs/privacy-backup.md)）。
-- **完全掌控**：ZIP 完整备份（记录 + 设置 + 花园 + 照片）、Excel 导出、一键清库。
-- **17 种语言**，含阿拉伯语 RTL 与 2.5× 大字号适配。
-- **Android 桌面小组件**：五种尺寸，以植物为主角。
+<table align="center">
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/home-light.png" alt="Home — Light Mode" width="100%"><br>
+      <sub><b>Home · Light</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/home-dark.png" alt="Home — Dark Mode" width="100%"><br>
+      <sub><b>Home · Dark</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/record-sheet.png" alt="Bottom Capture Sheet" width="100%"><br>
+      <sub><b>Quick Capture Sheet</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/charts-dark.png" alt="Weight Trend Chart" width="100%"><br>
+      <sub><b>Trends & Stats</b></sub>
+    </td>
+  </tr>
+</table>
 
-## 功能
+<p align="center">
+  <img src="docs/screenshots/home-zh-dark.png" alt="Chinese Dark Mode with Planted Basil" width="24%">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/garden-picker.png" alt="Windowsill Herb Garden Picker" width="24%">
+</p>
 
-| 模块 | 记录方式 | 查看 |
-|---|---|---|
-| 体重 | 箭头微调 / 文字补录，只存到 0.1 kg | 趋势图、范围切换、减重目标 |
-| 饮食 | 拍照（主路径）/ 相册 / 文字补录，早午晚餐 + 零食 + 饮料 | 按日浏览、健康标签 |
-| 运动 | 拍照 / 文字补录 | 按日浏览、备注 |
-| 睡眠 | 「1 点前睡了吗」两张大卡片 | 达标率 |
-| 饮水 | 「喝够 1 升了吗」两张大卡片 | 达标率 |
-| 总览 | — | 日历 / 列表、周统计 |
-| 图表 | — | 体重趋势、五项达标率 |
-| 花园 | 有记录就算一天，累计 30 天长成 | 标本册、换株 |
+## The Windowsill Herb Garden
 
-## 技术栈
+Log *anything* on a given day — a meal, a glass of water, a weigh-in — and your plant quietly grows one step closer to maturity. After **30 cumulative days**, it joins your herbarium and you pick the next herb.
 
-- Flutter 3.50 / Dart 3.14，`flutter_riverpod` 状态管理
-- `sqflite` 本地数据库；照片经 `flutter_image_compress` 压缩后存私有目录
-- `fl_chart` 图表、`table_calendar` 日历、`flutter_animate` 动效
-- 官方 gen-l10n 多语言，`excel` + `syncfusion_flutter_xlsio` 导出表格
-- 原生 Android 桌面小组件（RemoteViews，直接读同一个 SQLite）
+<p align="center">
+  <img src="assets/plants/basil_0.svg" width="76" alt="Day 0">&nbsp;&nbsp;&nbsp;
+  <img src="assets/plants/basil_1.svg" width="76" alt="Day 3">&nbsp;&nbsp;&nbsp;
+  <img src="assets/plants/basil_2.svg" width="76" alt="Day 10">&nbsp;&nbsp;&nbsp;
+  <img src="assets/plants/basil_3.svg" width="76" alt="Day 19">&nbsp;&nbsp;&nbsp;
+  <img src="assets/plants/basil_4.svg" width="76" alt="Day 30">
+  <br>
+  <sub><b>Basil</b> (0 → 3 → 10 → 19 → 30 days) · Plus <b>Mint</b> <img src="assets/plants/mint_4.svg" width="22" align="absmiddle"> and <b>Rosemary</b> <img src="assets/plants/rosemary_4.svg" width="22" align="absmiddle"></sub>
+</p>
 
-## 快速开始
+## Everything Inside
+
+| Module | Log in a tap | Insights & Extras |
+| --- | --- | --- |
+| **Weight** | Arrow nudges or numeric input (0.1 kg precision) | Trend chart, range switch, goal progress |
+| **Meals** | Camera (primary) / gallery / text across 5 meal types | Daily timeline, healthy-choice tags |
+| **Exercise** | Photo / 1-tap check-in with optional note / text | Daily timeline & editable notes |
+| **Sleep** | Two big Yes/No cards (target bedtime) | Completion rate & history grid |
+| **Water** | Two big Yes/No cards (daily target) | Completion rate & history grid |
+| **Fasting** | Custom window + manual start/end | Live status, history, auto-end on today's meal |
+| **Overview & Share** | — | Calendar/list views, privacy-aware share cards |
+| **Widgets & Backup** | 5 Android home widgets (direct SQLite) | Full ZIP backup, Excel export, one-tap wipe |
+
+## Privacy by Default
+
+| Question | Glow |
+| --- | --- |
+| Requires an account or sign-in? | **No** |
+| Requests Android `INTERNET` permission? | **No** |
+| Uploads data to any server or analytics SDK? | **No** |
+| Android / iOS system cloud auto-backup? | **Disabled** ([details](docs/privacy-backup.md)) |
+| Can you export and delete everything anytime? | **Yes** — full ZIP (data + photos) & Excel |
+
+## Download (Android APK)
+
+Signed release APKs are published on the repository's **Releases** page:
+
+- **`arm64-v8a`** — recommended for almost all modern Android phones (smallest size)
+- **`armeabi-v7a`** — older 32-bit Android devices
+- **`x86_64`** — emulators & x86 tablets
+- **`universal`** — works on any Android device if you're unsure
+
+Each release includes `SHA256SUMS.txt` so you can verify your download.
+
+## Build from Source
 
 ```bash
-# 需要 Flutter 3.50（项目锁定此版本，见 BUILD.md）
+# Requires Flutter 3.50 (see BUILD.md)
 flutter pub get
-flutter gen-l10n          # 或 ./tool/i18n/gen.sh（带 ARB 一致性校验）
+./tool/i18n/gen.sh          # Generates app_localizations*.dart & validates 17 ARBs
 flutter run
 ```
 
-Android release 需要正式签名密钥库（不入库），完整说明见 [BUILD.md](BUILD.md)。
-
-## 目录结构
-
-```
-lib/
-  core/          主题 token、路由、数据库、导出/备份、服务
-  data/          模型与仓储
-  features/
-    home/        首页（植物 + 今日记录 + 体重）
-    quick_record/底部半屏记录面板
-    meal/ exercise/ sleep/ water/ weight/   五个模块
-    data_overview/ charts/ share/ garden/   总览、图表、分享卡、花园
-    settings/    设置与数据管理
-  l10n/          17 个 ARB（app_localizations*.dart 为生成物，不入库）
-android/         Kotlin 桌面小组件、签名配置、备份规则
-ios/             Runner 工程与备份排除
-tool/            构建、多语言、植物资源生成脚本
-docs/            设计文档、测试报告、隐私与备份策略
-test/            88 个单元测试
-```
-
-## 测试
+Run checks and tests locally:
 
 ```bash
-./tool/i18n/gen.sh   # 生成物不入库，test/analyze 前必须先生成
-flutter analyze
-flutter test
+flutter analyze --no-fatal-infos
+flutter test                # 114 unit & contract tests
 ```
 
-CI（`.github/workflows/ci.yml`）在每次 push / PR 上跑同样的检查，并验证 release 能编译；**发布包在本机签名**，密钥库与口令永远不进仓库和 CI。
+<details>
+<summary><b>Project Structure & Tech Stack</b></summary>
 
-## 发版
+<br>
 
-APK：`./tool/build_release.sh` 按 ABI 分包、核对证书后输出到 `build/app/outputs/flutter-apk/`。
-GitHub Release 用 `./tool/publish_release.sh <tag>` 上传已构建好的包（见 BUILD.md）。
+- **Flutter 3.50 / Dart 3.13+**, `flutter_riverpod`, `sqflite`, `flutter_image_compress`
+- `fl_chart`, `table_calendar`, `flutter_animate`, `excel`, `syncfusion_flutter_xlsio`
+- Native Kotlin Android home widgets (`RemoteViews` reading the same local SQLite)
+- Official `gen-l10n` across **17 languages** (including Arabic RTL & 2.5× font scaling)
 
-## 开源协议
+```text
+lib/
+  core/            Theme tokens, router, shared providers, services, widgets
+  data/            Core data models & repositories
+  features/
+    home/          Dashboard (herb garden, today summary, weight card)
+    quick_record/  Bottom capture sheet & fast camera
+    meal/ exercise/ sleep/ water/ weight/ fasting/
+    data_overview/ charts/ share/ garden/ settings/
+  l10n/            17 ARB files (generated Dart files are gitignored)
+android/           Kotlin widgets, signing config, backup rules
+ios/               Runner project & backup exclusion config
+tool/              Release, i18n, and asset scripts
+docs/              Architecture specs, privacy policy, publishing guide
+test/              114 unit & contract tests
+```
 
-本项目基于 **MIT 协议** 开源，详见 [LICENSE](LICENSE)。
+</details>
 
-以下内容**属于声明，非附加条款**，不构成对 MIT 协议的修改或额外限制：
+<details>
+<summary><b>Release Workflow (Maintainers)</b></summary>
 
-- **署名**：复用、修改或二次分发本项目代码时，请保留原作者署名（`sigmaliu`）及版权与许可声明。
-- **来源标注**：引用、衍生或二次发布时，建议注明项目来源仓库地址：<https://github.com/sigma-2026/glow>。
-- **免责**：本项目按「现状（AS IS）」提供，不对适用性、准确性、健康记录结果或特定用途作任何明示或暗示的担保；使用、修改、构建或部署本项目所产生的任何风险与损失均由使用者自行承担。
+<br>
 
-> 注意：`syncfusion_flutter_xlsio` 是 Syncfusion 的商业授权组件，使用者需自行确认授权。
+- **GitHub Actions**: Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build signed split-ABI + universal APKs, generate `SHA256SUMS.txt`, and publish the release (requires repo signing secrets).
+- **Offline local signing**: Run `./tool/build_release.sh` then `./tool/publish_release.sh <tag>` (see [docs/github-publish.md](docs/github-publish.md)).
+
+</details>
+
+## Contributing, Security & License
+
+- Contributions & translations are warmly welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Report security or data-integrity issues privately via [SECURITY.md](SECURITY.md).
+- Licensed under the **[MIT License](LICENSE)** — please keep attribution (`sigmaliu` / `sigma-2026/glow`). Provided *AS IS* without warranty.
+
+> **Third-party notice**: `syncfusion_flutter_xlsio` uses Syncfusion's commercial license. Downstream distributors should confirm their own licensing eligibility.

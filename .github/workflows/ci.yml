@@ -5,58 +5,55 @@ on:
     branches: [master, main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # 版本必须与本地一致的 Flutter 版本对齐（见 BUILD.md）。
-      # 项目用的是 3.50.0；换版本前先在本地完整回归。
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.0'
+          flutter-version: '3.50.3'
           channel: stable
           cache: true
 
-      - name: 安装依赖
+      - name: Install dependencies
         run: flutter pub get
 
-      # app_localizations*.dart 是生成物、不入库；
-      # flutter test / analyze 不会自动生成，必须先跑一遍。
-      - name: 生成多语言代码
+      - name: Generate localizations & check ARBs
         run: ./tool/i18n/gen.sh
 
-      - name: 代码检查
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
 
-      - name: 单元测试
+      - name: Unit & contract tests
         run: flutter test
 
-  # 构建只验证 release 包能编出来，不做签名、不发布。
-  # 正式包用本机的 tool/build_release.sh 签（密钥库不进 CI）。
   build-android:
     runs-on: ubuntu-latest
     needs: analyze-and-test
     steps:
       - uses: actions/checkout@v4
+
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.0'
+          flutter-version: '3.50.3'
           channel: stable
           cache: true
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
       - run: flutter pub get
       - run: ./tool/i18n/gen.sh
-      - name: 编译 release APK（不签名发布）
+
+      - name: Compile release APKs (unsigned CI verification)
         run: flutter build apk --release --split-per-abi
         env:
-          # build.gradle 在没有密钥库时会拒绝 release 构建（这是刻意设计）。
-          # CI 里没有密钥库，这里只验证 Dart/资源能编过，
-          # 所以用一个空的占位签名配置会让构建失败 —— 因此改成只跑
-          # dart 侧的编译检查（build bundle 同样会过签名段）。
-          # 详见 BUILD.md「正式签名」。
           GLOW_CI_SKIP_SIGNING: '1'
